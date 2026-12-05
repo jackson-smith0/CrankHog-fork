@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canExpand, panelViews, realMapAllowed, shownView } from './ride-views'
+import { canExpand, panelViews, realMapAllowed, shownView, VIEW_LABELS } from './ride-views'
 
 describe('ride panel views', () => {
   it('gives famous journeys the real map, and imported routes only when asked', () => {
@@ -9,11 +9,11 @@ describe('ride panel views', () => {
     expect(realMapAllowed('off', 'stelvio')).toBe(false)
   })
 
-  it('offers 3D first when the real map is on, then the map, then the coach’s 2D road', () => {
+  it('offers 3D first when the real map is on, then the map, then the Pixel Road', () => {
     expect(panelViews({ rideAlong: true, journey: true, tiles: true })).toEqual(['3d', 'map', 'road'])
     expect(panelViews({ rideAlong: true, journey: true, tiles: false })).toEqual(['map', 'road'])
     expect(panelViews({ rideAlong: false, journey: true, tiles: true })).toEqual(['3d', 'map'])
-    // no journey: just the ride-along, or nothing at all
+    // no journey: the Pixel Road, or nothing at all
     expect(panelViews({ rideAlong: true, journey: false, tiles: true })).toEqual(['road'])
     expect(panelViews({ rideAlong: false, journey: false, tiles: false })).toEqual([])
   })
@@ -28,6 +28,11 @@ describe('ride panel views', () => {
     expect(shownView('road', ['map', '3d'])).toBe('3d')
     expect(shownView('road', ['map'])).toBe('map')
     expect(shownView('map', [])).toBeNull()
+  })
+
+  it('calls the 2D view the Pixel Road, which replaced the old flat ride-along under the same stored value', () => {
+    expect(VIEW_LABELS.road.label).toBe('Pixel road')
+    expect(shownView('road', ['3d', 'map', 'road'])).toBe('road')
   })
 
   it('opens the whole window only on the real map, so Real map off never downloads it', () => {

@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
-import { knee } from '../toon/motion'
+import { knee } from '../../coach/toon/motion'
 
-// A little cartoon cyclist for the ride-along: the same bike as the coach
+// A little cartoon cyclist for Sir Loin's stunts: the same bike as the coach
 // caricatures, with a round head instead of a photo. The legs follow a
 // cadence read every frame and are written straight onto the SVG.
 

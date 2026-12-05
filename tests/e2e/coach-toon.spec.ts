@@ -63,42 +63,45 @@ test('Settings: Bibi is a caricature that swaps photos with every sample', async
     .toBeGreaterThan(0.5)
 })
 
-test('ride: Bibi rides alongside and says his line, and stands still when the Mac asks for less motion', async () => {
+test('ride: Bibi says his lines with his talking head over the Pixel Road, and stands still when the Mac asks for less motion', async () => {
   const { page } = ctx
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openFreeRide(page)
-  // Journeys off would still drop the ride somewhere for the view, and show the map: this one stays on the coach's road
+  // Journeys off would still drop the ride somewhere for the view, and show the map: this one stays on the Pixel Road
   await page.getByTestId('where-to-select').selectOption('none')
   await page.getByTestId('start-ride').click()
-  const along = page.getByTestId('ride-along')
-  await expect(along.getByRole('img', { name: /Bibi, riding next to you/ })).toBeVisible()
-  // the ride-start line comes within a couple of seconds, in his speech bubble rather than the cue banner
-  const bubble = page.getByTestId('ride-along-bubble')
-  await expect(bubble).not.toHaveText(/^\s*$/, { timeout: 15_000 })
-  await expect(page.getByTestId('cue')).toHaveCount(0)
+  const road = page.getByTestId('pixel-road-panel')
+  await expect(road.getByTestId('pixel-road')).toBeVisible()
+  // the ride-start line comes within a couple of seconds, in the banner with his caricature: a coach with a
+  // talking head says his lines there, not in a speech bubble on the road
+  const cue = page.getByTestId('cue')
+  await expect(cue.getByRole('img', { name: /Bibi, riding a bike/ })).toBeVisible({ timeout: 15_000 })
+  await expect(cue).not.toHaveText(/^\s*$/)
+  await expect(page.getByTestId('pixel-bubble')).toHaveCount(0)
   const pose = () =>
     page.evaluate(() => {
-      const svg = document.querySelector('[data-testid="ride-along-coach"] [data-testid="coach-toon"] svg')
+      const svg = document.querySelector('[data-testid="cue"] [data-testid="coach-toon"] svg')
       return [svg?.querySelector('[data-part="root"]')?.getAttribute('transform'), svg?.querySelector('[data-part="jaw"]')?.getAttribute('transform')]
     })
   const first = await pose()
+  // standing still at rest: the banner's caricature takes the still pose under Reduce Motion
   expect(first).toEqual(['translate(0.00 0.00)', 'translate(0 0.00)'])
   await page.waitForTimeout(400)
   expect(await pose()).toEqual(first)
 
   // the mute button silences him for the ride, and says so
-  await along.getByTestId('ride-along-mute').click()
-  await expect(along.getByTestId('ride-along-mute')).toHaveAttribute('aria-pressed', 'true')
+  await road.getByTestId('pixel-road-mute').click()
+  await expect(road.getByTestId('pixel-road-mute')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('cue')).toContainText('Coach muted')
   await page.getByTestId('mute-coach').click()
   await expect(page.getByTestId('mute-coach')).toHaveAttribute('aria-pressed', 'false')
 
   // folded, the strip keeps the gap and the controls
-  await along.getByTestId('ride-along-toggle').click()
-  await expect(along).toHaveAttribute('data-mode', 'minimized')
-  await expect(along.getByTestId('ride-along-gap')).toBeVisible()
-  await expect(page.getByTestId('ride-along-coach')).toHaveCount(0)
-  await along.getByTestId('ride-along-toggle').click()
+  await road.getByTestId('pixel-road-toggle').click()
+  await expect(road).toHaveAttribute('data-mode', 'minimized')
+  await expect(road.getByTestId('ride-along-gap')).toBeVisible()
+  await expect(page.getByTestId('pixel-road')).toHaveCount(0)
+  await road.getByTestId('pixel-road-toggle').click()
   await page.getByTestId('finish-ride').click()
   await page.getByRole('button', { name: 'Discard' }).click()
   await page.emulateMedia({ reducedMotion: 'no-preference' })

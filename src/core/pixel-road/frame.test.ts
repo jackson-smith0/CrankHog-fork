@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest'
+import { createWorld } from './biomes'
+import { alpha, hex } from './color'
+import { hasGlyph } from './font'
+import { renderFrame, type SceneInput } from './frame'
+import { ART_H, castBox, intersects, pixelLayout, ROAD_BASE, LANE } from './layout'
+import { BRAND } from './palettes'
+import { Raster } from './raster'
+import { ROAD_HEIGHT_MAX } from './road'
+import { CAST_KINDS, PART, PEDAL_FRAMES, SPOKE_FRAMES, SpriteCache, TILT_MAX, rasterSprite, solveKnee, standingNext, tiltStep, type Sprite } from './sprites'
+import { CLEAR } from './weather'
+
+const NIGHT = hex(BRAND.night)
+
+function allSprites(): { kind: (typeof CAST_KINDS)[number]; s: Sprite }[] {
+  const out: { kind: (typeof CAST_KINDS)[number]; s: Sprite }[] = []
+  for (const kind of CAST_KINDS)
+    for (let frame = 0; frame < PEDAL_FRAMES; frame++)
+      for (let tilt = -TILT_MAX; tilt <= TILT_MAX; tilt++)
+        for (const standing of [false, true]) out.push({ kind, s: rasterSprite({ kind, frame, spoke: frame % SPOKE_FRAMES, tilt, standing, jerseyHue: 200 }) })
+  return out
+}
+const SPRITES = allSprites()
+
+describe('the cast', () => {
+  it('solves the knee forward with both bones at their length', () => {
+    for (let a = 0; a < Math.PI * 2; a += 0.1) {
+      const pedal = [-1 + Math.cos(a) * 4, -6 + Math.sin(a) * 4] as const
+      const k = solveKnee([-5, -23], pedal, 10, 10)
+      expect(Math.hypot(k[0] + 5, k[1] + 23)).toBeCloseTo(10)
+      const reach = Math.hypot(pedal[0] + 5, pedal[1] + 23)
+      if (reach < 19.9) expect(Math.hypot(k[0] - pedal[0], k[1] - pedal[1])).toBeCloseTo(10)
+      expect(k[0]).toBeGreaterThan(-5)
+    }
+  })
+
+  it('has eight different pedal frames', () => {
+    const frames = new Set(Array.from({ length: PEDAL_FRAMES }, (_, f) => rasterSprite({ kind: 'rider', frame: f, spoke: 0, tilt: 0, standing: false }).px.join()))
+    expect(frames.size).toBe(PEDAL_FRAMES)
+  })
+
+  it('outlines every body in Night, and leaves no body pixel touching empty space', () => {
+    for (const { s } of SPRITES.filter((_, i) => i % 7 === 0)) {
+      for (let y = 0; y < s.h; y++)
+        for (let x = 0; x < s.w; x++) {
+          const i = y * s.w + x
+          const part = s.part[i]
+          if (part === PART.outline) expect(s.px[i]).toBe(NIGHT >>> 0)
+          if (part === PART.body || part === PART.tusk || part === PART.snout) {
+            for (const j of [i - 1, i + 1, i - s.w, i + s.w]) expect(alpha(s.px[j] ?? 0)).toBeGreaterThan(0)
+          }
+        }
+    }
+  })
+
+  it('keeps Sir Loin’s tusk in clear air, never touching his snout', () => {
+    for (const { kind, s } of SPRITES) {
+      if (kind !== 'hog') continue
+      let tusk = 0
+      for (let i = 0; i < s.part.length; i++) {
+        if (s.part[i] !== PART.tusk) continue
+        tusk++
+        for (const j of [i - 1, i + 1, i - s.w, i + s.w]) expect(s.part[j]).not.toBe(PART.snout)
+      }
+      expect(tusk).toBeGreaterThan(0)
+    }
+  })
+
+  it('wears the cap with the track stripes', () => {
+    const s = rasterSprite({ kind: 'hog', frame: 0, spoke: 0, tilt: 0, standing: false })
+    const colours = new Set(s.px)
+    for (const c of [BRAND.azure, BRAND.sprinter, BRAND.board, BRAND.hog, BRAND.tusk]) expect(colours.has(hex(c) >>> 0)).toBe(true)
+  })
+
+  it('tilts with the road and stands without flickering', () => {
+    expect(tiltStep(0)).toBe(0)
+    expect(tiltStep(0.2)).toBeLessThan(0)
+    expect(Math.abs(tiltStep(5))).toBe(TILT_MAX)
+    expect(standingNext(false, 4)).toBe(false)
+    expect(standingNext(false, 5)).toBe(true)
+    expect(standingNext(true, 4)).toBe(true)
+    expect(standingNext(true, 3)).toBe(false)
+  })
+
+  it('caches sprites by pose and drops the oldest when full', () => {
+    const c = new SpriteCache(4)
+    for (let f = 0; f < 6; f++) c.get({ kind: 'rider', frame: f, spoke: 0, tilt: 0, standing: false })
+    expect(c.size).toBe(4)
+    const a = c.get({ kind: 'rider', frame: 5, spoke: 0, tilt: 0, standing: false })
+    expect(c.get({ kind: 'rider', frame: 5, spoke: 0, tilt: 0, standing: false })).toBe(a)
+    c.clear()
+    expect(c.size).toBe(0)
+  })
+})
+
+describe('the layout', () => {
+  it('scales by exactly a whole number of device pixels, the canvas overhanging the panel by under one art pixel', () => {
+    for (const dpr of [1, 1.5, 2, 3]) {
+      for (let cssW = 300; cssW <= 1600; cssW++) {
+        const l = pixelLayout(cssW, dpr)
+        expect(l.artW).toBeGreaterThanOrEqual(288)
+        expect(l.artW).toBeLessThanOrEqual(960)
+        expect(l.cssH).toBeCloseTo(ART_H * l.cssPerArt)
+        expect(l.cssPerArt).toBeGreaterThan(0.8)
+        // (a panel so narrow the art can't shrink further stretches instead)
+        if (l.artW === 288) continue
+        const devicePx = l.cssPerArt * dpr
+        expect(Math.abs(devicePx - Math.round(devicePx)), `${cssW} css px at ${dpr}x`).toBeLessThan(1e-9)
+        expect(l.canvasCssW).toBeGreaterThanOrEqual(cssW - 1e-9)
+        expect(l.canvasCssW - cssW).toBeLessThan(l.cssPerArt)
+        expect(l.offsetX).toBeCloseTo((cssW - l.canvasCssW) / 2)
+      }
+    }
+    // a very wide panel takes bigger pixels rather than stretching
+    const huge = pixelLayout(4000, 1)
+    expect(huge.artW).toBeLessThanOrEqual(960)
+    expect(Number.isInteger(huge.cssPerArt)).toBe(true)
+  })
+
+  it('never lets a rider touch the metric boxes, at any size, pose, hill or gap', () => {
+    // A rider's height on screen doesn't depend on the panel, and the boxes' band doesn't depend on the rider,
+    // so the two are worked out separately: the highest any rider's pixels reach, over every sprite, the
+    // highest and lowest road and a standing bob, against the deepest the band reaches at any size.
+    let highest = Infinity
+    for (const { kind, s } of SPRITES)
+      for (const roadH of [-ROAD_HEIGHT_MAX, 0, ROAD_HEIGHT_MAX])
+        for (const bob of [0, 1]) highest = Math.min(highest, castBox(kind, 100, roadH, s, bob).y)
+    let deepest = 0
+    for (const dpr of [1, 1.25, 1.5, 2, 2.5, 3])
+      for (let cssW = 240; cssW <= 2400; cssW += 4) {
+        const l = pixelLayout(cssW, dpr)
+        expect(l.hud.y).toBe(0)
+        deepest = Math.max(deepest, l.hud.y + l.hud.h)
+      }
+    expect(highest).toBeGreaterThan(deepest)
+    // and the same thing asked directly, for the extremes
+    const top = SPRITES.reduce((best, c) => (castBox(c.kind, 0, ROAD_HEIGHT_MAX, c.s, 1).y < castBox(best.kind, 0, ROAD_HEIGHT_MAX, best.s, 1).y ? c : best))
+    for (const cssW of [240, 559, 560, 2400]) {
+      const l = pixelLayout(cssW, 3)
+      expect(intersects({ ...castBox(top.kind, l.riderX, ROAD_HEIGHT_MAX, top.s, 1), x: 0, w: l.artW }, l.hud)).toBe(false)
+    }
+    // and the lanes put the coach and Sir Loin a little further up the road than you
+    expect(LANE.coach).toBeLessThan(LANE.rider)
+    expect(ROAD_BASE).toBe(174)
+  })
+})
+
+describe('a frame', () => {
+  const world = createWorld(2026)
+  const scene = (over: Partial<SceneInput> = {}): SceneInput => ({
+    world,
+    artW: 384,
+    riderX: 123,
+    cameraM: 1999.5,
+    animS: 12,
+    weather: CLEAR,
+    night: 0,
+    cast: [
+      { kind: 'coach', x: 150, crankRad: 1, wheelM: 2000, standing: false, jerseyHue: 160 },
+      { kind: 'rider', x: 123, crankRad: 0.3, wheelM: 2000, standing: false },
+    ],
+    boards: { unitM: 1000, label: 'km' },
+    ...over,
+  })
+  const draw = (s: SceneInput) => {
+    const r = new Raster(s.artW, ART_H)
+    renderFrame(r, s, { sprites: new SpriteCache(), sky: new Map() })
+    return r
+  }
+
+  it('writes every pixel, opaque', () => {
+    const r = draw(scene())
+    for (const p of r.px) expect(alpha(p)).toBe(255)
+  })
+
+  it('draws the same pixels for the same input', () => {
+    expect(draw(scene()).px).toEqual(draw(scene()).px)
+    expect(draw(scene({ night: 1, weather: { ...CLEAR, overcast: 1, rain: 1 } })).px).toEqual(draw(scene({ night: 1, weather: { ...CLEAR, overcast: 1, rain: 1 } })).px)
+  })
+
+  it('puts up a distance board only when asked', () => {
+    const board = hex(BRAND.board) >>> 0
+    const count = (r: Raster) => r.px.reduce((n, p) => n + (p === board ? 1 : 0), 0)
+    expect(count(draw(scene()))).toBeGreaterThan(count(draw(scene({ boards: null }))))
+    for (const ch of '0123456789 kmi') expect(hasGlyph(ch)).toBe(true)
+  })
+
+  it('draws night darker than day', () => {
+    const sum = (r: Raster) => r.px.reduce((n, p) => n + (p & 255) + ((p >>> 8) & 255) + ((p >>> 16) & 255), 0)
+    expect(sum(draw(scene({ night: 1 })))).toBeLessThan(sum(draw(scene({ night: 0 }))) * 0.7)
+  })
+
+  it('draws every biome and weather at any width without leaving the frame', () => {
+    for (let i = 0; i < 6; i++) {
+      const seg = world.segment(i)
+      for (const artW of [288, 512, 960])
+        for (const weather of [CLEAR, { ...CLEAR, overcast: 1, rain: 1 }, { ...CLEAR, fog: 1 }, { ...CLEAR, snow: 1 }, { ...CLEAR, dust: 1 }]) {
+          const r = draw(scene({ artW, riderX: Math.round(artW * 0.32), cameraM: seg.startM + seg.lengthM * 0.45, weather, night: i % 2 }))
+          expect(r.px.length).toBe(artW * ART_H)
+        }
+    }
+  })
+})

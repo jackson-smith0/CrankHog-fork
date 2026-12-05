@@ -28,13 +28,6 @@ export const TRACK_QUIPS: readonly string[] = [
   'Sir Loin, not here for your approval',
 ]
 
-/** When he trots along the verge behind the ride-along. */
-export const TROT_QUIPS: readonly string[] = [
-  'Sir Loin trotted past the fence.',
-  'Something went through the verge. It had tusks.',
-  'Sir Loin is out for a walk. It is going well for him.',
-]
-
 /** Quiet corners: empty states and the loading screen. */
 export const IDLE_QUIPS: readonly string[] = [
   'Sir Loin is waiting.',
@@ -63,10 +56,6 @@ export interface PassRanges {
 
 /** Coming past you on the road ahead: rare, and he says something each time. */
 export const ROUTE_PASSES: PassRanges = { first: FIRST_PASS_S, next: NEXT_PASS_S }
-/** Trotting along the verge behind the ride-along: often, and silent. He's scenery. */
-export const VERGE_PASSES: PassRanges = { first: { min: 40, max: 110 }, next: { min: 90, max: 240 } }
-/** How long the trot along the verge takes. He is walking, so it is slower. */
-export const TROT_MS = 9_000
 
 export interface HogPass {
   /** Rising, so React can key on it. */

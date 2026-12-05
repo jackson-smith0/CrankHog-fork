@@ -1,7 +1,7 @@
 // Sir Loin's head, in profile, facing the way he's going.
 //
 // Drawn round (0, 0) at radius 12, exactly like CoachHead and RiderHead, so he
-// drops into anything that takes a head: the ride-along Cyclist, the riders on
+// drops into anything that takes a head: the stunts' Cyclist, the riders on
 // the Home velodrome, an avatar slot. That's the whole trick — he gets the
 // bike, the pedalling legs and the bobbing for free.
 //

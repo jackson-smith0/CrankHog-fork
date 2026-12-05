@@ -19,8 +19,9 @@ export function CueBanner() {
   const cue = useRide((s) => s.cue)
   const coach = useRide((s) => s.snapshot?.coachLine ?? null)
   const talk = useCoachTalk((s) => s.line)
-  // the open ride-along says the coach's own lines in a bubble; the banner keeps cues, notices and safety.
-  // On a journey with the map showing instead, the banner says them again.
+  // the open Pixel Road says the coach's own lines in a speech bubble; the banner keeps cues, notices and safety,
+  // and the lines of a coach with a caricature, who says them here with their own talking head.
+  // On a journey with the map or 3D showing instead, the banner says them all.
   const onRoad = usePanelView().shown === 'road'
   const alongside = useSettings((s) => s.coach.rideAlong === 'open' && s.coach.enabled) && onRoad
   const [now, setNow] = useState(() => Date.now())
@@ -29,7 +30,7 @@ export function CueBanner() {
     return () => clearInterval(id)
   }, [])
   const showCue = cue !== null && now - cue.at < SHOW_MS
-  const inBubble = alongside && !showCue && coach !== null && talk?.text === coach && talk.personaId !== null && talk.priority < PRIORITY.safety
+  const inBubble = alongside && !showCue && coach !== null && talk?.text === coach && talk.personaId !== null && talk.priority < PRIORITY.safety && !toonFor(talk.personaId)
   const text = showCue ? cue.text : inBubble ? null : coach
   // safety prompts stay plain, whoever's pack they came from
   const toonLine = !showCue && !inBubble && coach !== null && talk?.text === coach && talk.priority < PRIORITY.safety && toonFor(talk.personaId) ? talk : null
@@ -79,6 +80,9 @@ function ToonBanner({ line, leaving }: { line: TalkLine; leaving: boolean }) {
       role="status"
       aria-live="polite"
       data-testid="cue"
+      // the line's ride moment takes this banner, talking head and all (moments/compose.ts)
+      data-snap-toon={leaving ? undefined : true}
+      data-line={line.id}
     >
       <CoachToon
         heads={toon.heads}

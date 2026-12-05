@@ -187,7 +187,7 @@ function PaceInput({ value, onCommit, unit, min, max, ...rest }: { value: number
   )
 }
 
-/** Your name and photo: your head on the ride-along bike and the home velodrome. Kept on this Mac. */
+/** Your name and photo: your head on the home velodrome. Kept on this Mac. */
 function ProfileSection() {
   const rider = useRider()
   const [draft, setDraft] = useState<string | null>(null)
@@ -208,7 +208,7 @@ function ProfileSection() {
     }
   }
   return (
-    <Section title="You" description={`Optional. Your name and a photo put your own face on your rider: on the ride-along bike and lapping the velodrome on Home. They stay on ${THIS_DEVICE}, and in your CrankHog account when you sign in to one. They never go to an AI.`}>
+    <Section title="You" description={`Optional. Your name and a photo put your own face on your rider lapping the velodrome on Home. They stay on ${THIS_DEVICE}, and in your CrankHog account when you sign in to one. They never go to an AI.`}>
       <Field label="Name">
         <Input
           value={name}

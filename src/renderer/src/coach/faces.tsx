@@ -5,7 +5,7 @@ import type { FACE_IDS } from './face-ids'
 // Cartoon faces for the coaches drawn as characters (Bibi and The Donald have
 // photo caricatures instead). Each is a few strokes on the persona's own
 // colour, drawn round (0, 0) on a head of radius 12, so the same face works
-// as an avatar, on the ride-along bike and standing in the velodrome.
+// as an avatar and standing in the velodrome.
 // Heads are the persona's hue, not a skin tone: they're characters.
 
 const ink = (c: string) => ({ stroke: c, strokeWidth: 1.4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' })

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { isShortcut } from '../../app/hotkeys'
-import { RideAlong, RideAlongClock } from '../../coach/ride-along/RideAlong'
+import { RideAlongClock } from '../../coach/ride-along/GapReadout'
 import { useRide } from '../../stores/ride'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Segmented } from '../../ui/Segmented'
 import { JourneyMap } from '../journeys/JourneyMap'
+import { PixelRoad } from '../pixel-road/PixelRoad'
 import { ExpandedRide } from './ExpandedRide'
 import { canExpand, VIEW_LABELS, type PanelView } from './ride-views'
 import { usePanelView } from './use-panel-view'
@@ -18,11 +19,11 @@ const keepExpanded = (lastExpanded: boolean) => {
 }
 
 /**
- * The ride screen's panel: the coach's road, and on a journey the map, flat
- * or in 3D, one at a time behind tabs. The choice is kept for the next ride.
- * The map and 3D can be blown up to the whole window (F, or the expand button);
- * a ride starts that way if the last one ended that way, unless the rider would
- * rather always start on the ride screen.
+ * The ride screen's panel: the Pixel Road, and on a journey the map, flat or
+ * in 3D, one at a time behind tabs. The choice is kept for
+ * the next ride. The map and 3D can be blown up to the whole window (F, or the
+ * expand button); a ride starts that way if the last one ended that way, unless
+ * the rider would rather always start on the ride screen.
  */
 export function RideViews() {
   const { views, shown } = usePanelView()
@@ -57,7 +58,7 @@ export function RideViews() {
 
   if (shown === null) return null
   const switcher = views.length > 1 ? <Segmented ariaLabel="Ride view" value={shown} onChange={choose} options={views.map((v) => ({ value: v, ...VIEW_LABELS[v] }))} /> : null
-  if (shown === 'road') return <RideAlong switcher={switcher} />
+  if (shown === 'road') return <PixelRoad switcher={switcher} />
   return (
     <>
       {/* the coach keeps their place on the road while the map or 3D has the panel */}

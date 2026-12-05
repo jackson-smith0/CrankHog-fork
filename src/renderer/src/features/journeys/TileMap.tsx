@@ -14,7 +14,7 @@ import { MAP_STYLE_BASE, TERRAIN_ATTRIBUTION, TERRAIN_MAX_ZOOM, TERRAIN_TILES } 
 import { useTheme, type Theme } from '../../app/theme'
 import { avatarColors, monogram } from '../../coach/avatar'
 import { useFtp } from '../../db/use-athlete'
-import { rideAlongGapM } from '../../coach/ride-along/RideAlong'
+import { rideAlongGapM } from '../../coach/ride-along/race'
 import { toonFor } from '../../coach/toon/heads'
 import { coachPack, useCoachPack } from '../../coach/custom'
 import { gradeLines } from '../../routes/geometry'

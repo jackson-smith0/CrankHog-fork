@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_PASS_S, HOG, IDLE_QUIPS, NEXT_PASS_S, TRACK_QUIPS, TROT_QUIPS, hogLine, startHogSchedule, stepHogSchedule } from './hog'
+import { FIRST_PASS_S, HOG, IDLE_QUIPS, NEXT_PASS_S, TRACK_QUIPS, hogLine, startHogSchedule, stepHogSchedule } from './hog'
 
 // What he does on a route, and the lines that go with it, live in ./stunts.
-const POOLS = { TRACK_QUIPS, TROT_QUIPS, IDLE_QUIPS }
+const POOLS = { TRACK_QUIPS, IDLE_QUIPS }
 
 describe('Sir Loin says', () => {
   it('names himself in every line that is a sentence about him', () => {
-    for (const line of TROT_QUIPS) expect(line.endsWith('.'), line).toBe(true)
+    for (const line of IDLE_QUIPS) expect(line.endsWith('.'), line).toBe(true)
   })
 
   it('never jokes about a body, a weight or a health number', () => {
