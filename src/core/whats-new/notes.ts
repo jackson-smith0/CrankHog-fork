@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '1.7.0',
+    title: 'Ride the Pixel Road, see your calendar a week at a time, and keep Community friendly.',
+    points: [
+      'The 2D view is the Pixel Road: you, your coach and Sir Loin on a 16-bit road, by day or night. On routes, journeys and SIM rides it follows the real grade.',
+      'Calendar → Week shows one week with every card in full: names, time, distance and TSS, and no "+ more".',
+      "Community: report or block from the ⋯ menu by a ride, comment or rider. If you're signed in, you'll be asked once to agree to the Community terms.",
+      'With an intervals.icu key, Completed activities is now on, and turning it on brings in the last 90 days.',
+    ],
+  },
+  {
     version: '1.6.3',
     title: 'Rides go to intervals.icu on their own once your key is saved.',
     points: [
