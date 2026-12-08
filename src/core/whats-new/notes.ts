@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '1.7.2',
+    title: 'An FTP test for a trainer you can\'t shift, and ride views that show what you ride.',
+    points: [
+      'New: FTP Test: 20 Minutes (Slope). ERG stays off for all 40 minutes: a flat warm-up, the 20 minutes on a 3 % climb, a flat cool-down. Made for one cog, like a Zwift Cog.',
+      'In FTP test efforts with ERG off, the full-window view shows your average so far and projected FTP, not a target to hold.',
+      'On a journey, the grade shown is the one your trainer is set to. A workout or test on a slope no longer shows the climb of the road on screen.',
+      'The Pixel Road scrolls at your speed. It used to surge and nearly stop once a second.',
+    ],
+  },
+  {
     version: '1.7.1',
     title: 'Change a virtual slope in finer steps.',
     points: [
