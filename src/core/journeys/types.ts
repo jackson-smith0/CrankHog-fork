@@ -20,8 +20,12 @@ export interface JourneyTick {
   lat: number
   lon: number
   ele: number
-  /** Road grade under the dot, % (0 on flat terrain). */
+  /** Road grade under the dot, % (0 on flat terrain). What a ride shows is `shownGrade`'s. */
   gradePct: number
+  /** Real terrain slows the dot on the climbs; flat is watts to distance only. */
+  terrain: 'real' | 'flat'
+  /** Just to look at (Journeys off): the ride is recorded as a flat road's. */
+  scenery: boolean
   speedMps: number
   /** The course's end has been reached (this ride or before). */
   finished: boolean

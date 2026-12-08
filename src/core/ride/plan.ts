@@ -115,6 +115,20 @@ export interface RidePlan {
   command?(cmd: RideCommand, movingS: number): boolean
 }
 
+/** The FTP-test effort under way with ERG off (a 20- or 8-minute effort), or null. A ramp test's steps are ERG. */
+export function ergOffEffort(tick: Pick<PlanTick, 'effort' | 'road'> | null | undefined): EffortProgress | null {
+  return tick?.effort && tick.road ? tick.effort : null
+}
+
+/**
+ * The target to show against the rider's power, or null. None during an FTP-test effort with ERG off: its `targetW`
+ * is the pacing target (the average that would confirm the current FTP), recorded with the ride and shown as the
+ * effort's pace, but nothing the trainer holds or the rider is under or over. There the effort's average leads.
+ */
+export function shownTargetW(tick: Pick<PlanTick, 'targetW' | 'effort' | 'road'> | null | undefined): number | null {
+  return !tick || ergOffEffort(tick) ? null : tick.targetW
+}
+
 export const IDLE_TICK: PlanTick = {
   desired: null,
   targetW: null,

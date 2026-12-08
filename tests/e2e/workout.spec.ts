@@ -101,6 +101,8 @@ test('20-minute FTP test: ERG off for the effort, and the result appears after t
   await expect(page.getByTestId('ftp-effort')).toBeVisible()
   // A fresh profile has the default 200 W FTP: pace 200 / 0.95 ≈ 211 W ± 3 %.
   await expect(page.getByTestId('ftp-effort')).toContainText('pace 205–217 W')
+  // the pace is the effort's hint, not a target under the power: ERG is off
+  await expect(page.getByTestId('target-value')).toHaveCount(0)
   // 20 minutes at 30× is 40 s.
   await expect(page.getByTestId('interval-remaining-label')).toHaveText('Cool-down', { timeout: 90_000 })
 

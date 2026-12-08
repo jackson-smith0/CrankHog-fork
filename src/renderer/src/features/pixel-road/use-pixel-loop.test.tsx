@@ -156,6 +156,27 @@ describe('the Pixel Road loop', () => {
     expect(lastScene().boards).not.toBeNull()
   })
 
+  it('scrolls at the rider’s speed between the ride’s once-a-second distances, rather than lurching each second', () => {
+    inSight()
+    riding('ride-steady', 1000)
+    act(() => liveStore.setState({ ...EMPTY_FRAME, speedKmh: 28.8, power: 200, power3s: 200 }, true))
+    const canvas = fakeCanvas()
+    renderHook(() => usePixelLoop(canvas.ref, pixelLayout(600, 1), options))
+    for (let s = 1; s <= 8; s++) {
+      vi.advanceTimersByTime(1000)
+      if (s === 4) vi.mocked(renderFrame).mockClear()
+      riding('ride-steady', 1000 + 8 * s)
+    }
+    // frames come at a steady pace, so steady steps between them are a steady scroll
+    const at = vi.mocked(renderFrame).mock.calls.map((c) => c[1].cameraM)
+    const steps = at.slice(1).map((m, i) => m - at[i]!)
+    const mean = steps.reduce((a, b) => a + b, 0) / steps.length
+    expect(mean * (steps.length / 4)).toBeCloseTo(8, 0)
+    expect(Math.min(...steps)).toBeGreaterThan(0.85 * mean)
+    expect(Math.max(...steps)).toBeLessThan(1.15 * mean)
+    expect(Math.abs(at.at(-1)! - 1064)).toBeLessThan(1)
+  })
+
   it('draws a SIM ride’s real grade as its road, flat under Reduce Motion, and the seed’s hills on a ride with no grade', () => {
     inSight()
     riding('ride-graded', 500)

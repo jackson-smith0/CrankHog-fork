@@ -175,6 +175,8 @@ export class JourneyLayer implements PlanLayer {
       lon: here.lon,
       ele: Math.round(here.ele * 10) / 10,
       gradePct,
+      terrain,
+      scenery: this.flat !== null,
       speedMps: this.speedMps,
       finished,
       next: upcoming && !reversed ? { name: upcoming.name, kind: upcoming.kind, inM: Math.max(0, upcoming.atM - progressM) } : null,

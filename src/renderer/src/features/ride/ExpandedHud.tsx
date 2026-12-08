@@ -2,7 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { memo, useMemo, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronsRight, MapPin, RotateCcw } from 'lucide-react'
 import { distanceUnit, elevationUnit, displayElevation, formatLongDistance } from '@core/units'
+import { shownGrade } from '@core/journeys/shown-grade'
 import { lookaheadGrade, sampleAt } from '@core/routes/lookup'
+import { ergOffEffort, shownTargetW } from '@core/ride/plan'
 import type { AthleteSnapshot } from '@core/ride/types'
 import { WorkoutChart } from '../../charts/WorkoutChart'
 import { formatGrade, gradeClass, gradeVar } from '../../routes/grade'
@@ -47,18 +49,20 @@ function Readout({ label, value, unit, sub, colour, testId }: { label: string; v
 
 /**
  * The middle of the cockpit, large: power in the form the rider chose (3 s by default), and where 3 s power sits
- * against the target: a meter whose middle is the target, ±50 % at its ends.
+ * against the target: a meter whose middle is the target, ±50 % at its ends. An FTP-test effort with ERG off has no
+ * target to sit against: the rider sets the pace, and the interval card shows how it's going.
  */
 function PowerPod({ centre, athlete }: { centre: string; athlete: AthleteSnapshot }) {
   const def = WIDGET_BY_ID.get(centre) ?? WIDGET_BY_ID.get('power3s')!
   const { value, unit } = useWidget(def, athlete)
   const p3 = useLive((f) => f.power3s)
-  const target = useRide((s) => s.plan?.targetW ?? null)
-  const range = useRide((s) => s.plan?.targetRangeW ?? null)
+  const target = useRide((s) => shownTargetW(s.plan))
+  const effort = useRide((s) => ergOffEffort(s.plan) !== null)
+  const range = useRide((s) => (shownTargetW(s.plan) === null ? null : (s.plan?.targetRangeW ?? null)))
   const d = target && p3 !== null ? (p3 - target) / target : null
   const tone = d === null ? null : Math.abs(d) <= 0.05 ? 'good' : d < 0 ? 'warn' : 'over'
   const toneVar = tone === 'good' ? 'var(--color-good)' : tone === 'warn' ? 'var(--color-warn)' : tone === 'over' ? 'var(--color-ink-dim)' : 'var(--color-power)'
-  const words = tone === 'good' ? 'On target' : tone === 'warn' ? 'Under' : tone === 'over' ? 'Over' : 'Free ride'
+  const words = tone === 'good' ? 'On target' : tone === 'warn' ? 'Under' : tone === 'over' ? 'Over' : effort ? 'Your pace' : 'Free ride'
   const at = d === null ? null : Math.max(0, Math.min(1, 0.5 + d))
   return (
     <div className="relative flex min-w-36 flex-col items-center px-4 pb-1.5 pt-1.5" data-testid="expanded-power">
@@ -92,10 +96,23 @@ const WidgetReadout = memo(function WidgetReadout({ def, athlete }: { def: Widge
   return <Readout label={def.label} value={value} unit={unit} sub={sub} colour={def.accent} testId={`cockpit-${def.id}`} />
 })
 
-/** The grade underfoot, in the map's grade colours, and the next kilometre's average beneath (on a journey; off one, the plain widget). */
-function GradeReadout() {
+/** Whether the journey's road is the one the rider rides right now (see shownGrade): not scenery, nor under a slope of the trainer's own. */
+function useJourneyRoad(): boolean {
+  const tick = useRide((s) => s.plan?.journey ?? null)
+  const trainer = useLive((f) => f.trainer.rawGradePct)
+  return tick !== null && shownGrade(tick, trainer).road
+}
+
+/**
+ * The grade underfoot, in the map's grade colours, and the next kilometre's average beneath, while the rider rides the
+ * journey's road; on scenery or a slope of the trainer's own, the plain widget, which shows the trainer's.
+ */
+function GradeReadout({ athlete }: { athlete: AthleteSnapshot }) {
   const course = useRide((s) => s.journeyCourse)
   const tick = useRide((s) => s.plan?.journey ?? null)
+  const road = useJourneyRoad()
+  const plain = WIDGET_BY_ID.get('grade')
+  if (!road) return plain ? <WidgetReadout def={plain} athlete={athlete} /> : null
   if (!course || !tick) return null
   const g = tick.gradePct
   const Icon = g > 0.5 ? ArrowUpRight : g < -0.5 ? ArrowDownRight : ArrowRight
@@ -118,7 +135,7 @@ function GradeReadout() {
 }
 
 function Slot({ id, athlete, journey }: { id: string; athlete: AthleteSnapshot; journey: boolean }) {
-  if (id === 'grade' && journey) return <GradeReadout />
+  if (id === 'grade' && journey) return <GradeReadout athlete={athlete} />
   const def = WIDGET_BY_ID.get(id)
   return def ? <WidgetReadout def={def} athlete={athlete} /> : null
 }
@@ -222,8 +239,10 @@ export function IntervalCard() {
   const label = useRide((s) => s.plan?.segmentLabel ?? 'Interval')
   const left = useRide((s) => (s.plan?.segmentRemainingS == null ? null : Math.ceil(s.plan.segmentRemainingS)))
   const elapsed = useRide((s) => s.plan?.segmentElapsedS ?? null)
-  const target = useRide((s) => s.plan?.targetW ?? null)
+  const target = useRide((s) => shownTargetW(s.plan))
   const range = useRide((s) => s.plan?.targetRangeW ?? null)
+  // an FTP-test effort with ERG off: the average so far, which the FTP comes from, in place of a target
+  const effort = useRide((s) => ergOffEffort(s.plan))
   const next = useRide((s) => s.plan?.nextLabel ?? null)
   const share = left !== null && elapsed !== null && left + elapsed > 0 ? elapsed / (left + elapsed) : null
   const soon = left !== null && left <= 10
@@ -232,16 +251,28 @@ export function IntervalCard() {
       <div className="eyebrow truncate text-[10px] text-ink-faint">{label}</div>
       <div className="flex items-baseline justify-center gap-2">
         <span className={cn('tabular font-display text-3xl font-bold leading-none', soon && 'text-accent')}>{left === null ? '—' : formatDuration(left)}</span>
-        {target !== null && (
-          <span className="tabular font-display text-lg font-semibold leading-none" style={{ color: 'var(--color-power)' }}>
-            {range ? `${range[0]}–${range[1]}` : target}
-            <span className="ml-0.5 text-xs text-ink-dim">W</span>
+        {effort ? (
+          <span className="tabular font-display text-lg font-semibold leading-none" style={{ color: 'var(--color-power)' }} data-testid="expanded-effort-avg">
+            {effort.avgW ?? '—'}
+            <span className="ml-0.5 text-xs text-ink-dim">W avg</span>
           </span>
+        ) : (
+          target !== null && (
+            <span className="tabular font-display text-lg font-semibold leading-none" style={{ color: 'var(--color-power)' }}>
+              {range ? `${range[0]}–${range[1]}` : target}
+              <span className="ml-0.5 text-xs text-ink-dim">W</span>
+            </span>
+          )
         )}
       </div>
       {share !== null && (
         <div className="mx-auto mt-1 h-0.5 w-full rounded-full bg-panel-2" aria-hidden>
           <div className="h-0.5 rounded-full bg-accent" style={{ width: `${Math.min(1, share) * 100}%` }} />
+        </div>
+      )}
+      {effort && (
+        <div className="tabular mt-0.5 truncate text-[11px] text-ink-dim" data-testid="expanded-effort-projected">
+          Projected FTP <b className="text-ink">{effort.projectedFtpW ?? '—'} W</b>
         </div>
       )}
       {next && <div className="mt-0.5 truncate text-[11px] text-ink-dim">Next: {next}</div>}
@@ -252,10 +283,14 @@ export function IntervalCard() {
 const AHEAD_M = 2_000
 const AHEAD_STEP_M = 25
 
-/** On a journey: the next 2 km of road as a profile in the map's grade colours, the grade now beside it. */
+/**
+ * On a journey: the next 2 km of road as a profile in the map's grade colours, the grade now beside it. Only while the
+ * rider rides that road: on scenery or a slope of the trainer's own, it isn't the road ahead.
+ */
 export function RoadAhead() {
   const course = useRide((s) => s.journeyCourse)
   const tick = useRide((s) => s.plan?.journey ?? null)
+  const road = useJourneyRoad()
   const units = useSettings((s) => s.units)
   // the profile is redrawn every 25 m, not every tick
   const step = tick ? Math.round(tick.positionM / AHEAD_STEP_M) : 0
@@ -273,7 +308,7 @@ export function RoadAhead() {
     }
     return out
   }, [course, step, reversed])
-  if (!course || !tick || pts.length < 2) return null
+  if (!road || !course || !tick || pts.length < 2) return null
   const W = 200
   const H = 40
   const lo = Math.min(...pts.map((p) => p.ele))

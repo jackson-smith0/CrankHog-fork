@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import type { ErgOffDesired } from '@core/ride/plan'
+import { shownTargetW, type ErgOffDesired } from '@core/ride/plan'
 import { SLOPE_STEP } from '@core/ride/slope-step'
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronsRight, Minus, Plus, RotateCcw, TimerReset, Trophy } from 'lucide-react'
 import { WorkoutChart } from '../../charts/WorkoutChart'
@@ -158,10 +158,10 @@ function IntervalTile() {
   )
 }
 
-/** The live power, big, with the target it should match underneath. */
+/** The live power, big, with the target it should match underneath (none in an FTP-test effort with ERG off: the effort tile has its pace). */
 function PowerTile() {
   const p3 = useLive((f) => f.power3s)
-  const target = useRide((s) => s.plan?.targetW ?? null)
+  const target = useRide((s) => shownTargetW(s.plan))
   const range = useRide((s) => s.plan?.targetRangeW ?? null)
   const ftpW = useRide((s) => s.workout?.plan.ftpW ?? 0)
   const effort = useRide((s) => !!s.plan?.effort)

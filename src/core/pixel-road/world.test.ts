@@ -128,4 +128,23 @@ describe('the camera', () => {
     // and a camera held still under Reduce Motion, or out of sight, goes straight to the ride rather than racing there
     expect(followCamera(1000, 3000, 8, 1 / 30)).toBe(3000)
   })
+
+  it('scrolls at the rider speed with a distance that comes once a second, not in lurches', () => {
+    // 30 frames a second, the ride's distance read on each whole second, the rider at a steady 8 m/s
+    const dt = 1 / 30
+    let m = 0
+    const speeds: number[] = []
+    for (let i = 1; i <= 30 * 20; i++) {
+      const t = i * dt
+      const readAt = Math.floor(t + 1e-9)
+      const next = followCamera(m, readAt * 8, 8, dt, t - readAt)
+      if (i > 30 * 10) speeds.push((next - m) / dt)
+      m = next
+    }
+    expect(Math.min(...speeds)).toBeGreaterThan(7.5)
+    expect(Math.max(...speeds)).toBeLessThan(8.5)
+    expect(Math.abs(m - 160)).toBeLessThan(1)
+    // a reading that stops coming (a stalled ride) is carried forward two seconds at most: 16 m at 8 m/s, not 80
+    expect(followCamera(100, 100, 8, 0.5, 10)).toBe(116)
+  })
 })

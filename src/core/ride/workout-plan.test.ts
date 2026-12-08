@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EIGHT_MIN_TEST, FTP_TEST_20MIN, FTP_TEST_20MIN_SLOPE, rampTest } from '../workout/ftp-tests'
 import type { PowerTarget, Workout } from '../workout/model'
-import type { PlanInput, PlanTick } from './plan'
+import { ergOffEffort, shownTargetW, type PlanInput, type PlanTick } from './plan'
 import { SLOPE_STEP } from './slope-step'
 import { CLIMB, FLAT_ROAD, RESCUE_REST_S, WorkoutPlan, extendStep, insertRest } from './workout-plan'
 import { compileWorkout } from '../workout/compile'
@@ -247,6 +247,23 @@ describe('WorkoutPlan', () => {
     it('follows a Level setting for the whole slope test', () => {
       const plan = new WorkoutPlan(FTP_TEST_20MIN_SLOPE, { ftpW: FTP, ergOff: { mode: 'resistance', pct: 30 } })
       for (const m of [10, 905, 2105]) expect(at(plan, m).desired).toEqual({ mode: 'resistance', pct: 30 })
+    })
+
+    it('puts no target against power in an ERG-off effort, but keeps ERG steps’ targets and the ramp’s', () => {
+      const plan = new WorkoutPlan(FTP_TEST_20MIN, { ftpW: FTP })
+      const warm = at(plan, 10)
+      expect(warm.targetW).not.toBeNull()
+      expect(shownTargetW(warm)).toBe(warm.targetW)
+      expect(ergOffEffort(warm)).toBeNull()
+      const effort = at(plan, 2405)
+      expect(effort.targetW).toBe(263) // still recorded with the ride: the pacing target
+      expect(shownTargetW(effort)).toBeNull()
+      expect(ergOffEffort(effort)).toBe(effort.effort)
+
+      const ramp = at(new WorkoutPlan(rampTest(), { ftpW: FTP }), 330)
+      expect(ramp.effort).toBeTruthy()
+      expect(ergOffEffort(ramp)).toBeNull()
+      expect(shownTargetW(ramp)).toBe(100)
     })
 
     it('runs the 20-minute effort ERG-off with a pacing target and live projection', () => {

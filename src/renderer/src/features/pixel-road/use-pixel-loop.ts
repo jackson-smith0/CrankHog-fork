@@ -125,6 +125,8 @@ export function usePixelLoop(
     let lastNightCheck = performance.now()
     let last = 0
     let lastPlace = ''
+    // when the ride's distance last changed: it comes about once a second, and the camera aims past it by the time since
+    let reading: { m: number | null; at: number } = { m: null, at: 0 }
 
     const draw = (now: number) => {
       const ride = rideStore.getState()
@@ -144,8 +146,9 @@ export function usePixelLoop(
       const moving = state === 'riding' || (!ride.active && power > 0)
       const speedMps = moving ? (riderSpeedKmh(ride.plan, live.speedKmh) ?? 0) / 3.6 : 0
       const target = ride.active && ride.snapshot ? ride.snapshot.distanceM : null
+      if (target !== reading.m) reading = { m: target, at: now }
       if (!reduced) {
-        view.cameraM = followCamera(view.cameraM, target, speedMps, dt)
+        view.cameraM = followCamera(view.cameraM, target, speedMps, dt, (now - reading.at) / 1000)
         view.animS += dt
         if (moving) {
           view.crank.rider += ((live.cadence ?? 0) / 60) * TAU * dt
