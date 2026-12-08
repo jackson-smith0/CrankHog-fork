@@ -307,7 +307,7 @@ Apple doesn't let any iPhone browser use Bluetooth devices, so the iPhone app ca
 |---|---|
 | `Space` | Pause / resume |
 | `L` | Lap |
-| `↑` / `↓` | Intensity ±1 % (`Shift`: ±5 %); in Level or Slope, harder or easier |
+| `↑` / `↓` | Intensity ±1 % (`Shift`: ±5 %); in Level, harder or easier; in Slope, ±0.2 % (`Shift`: ±0.5 %) |
 | `Tab` | Skip to the next interval |
 | `B` | Back: restart this interval (twice for the previous one) |
 | `E` | Extend this interval by 30 s |

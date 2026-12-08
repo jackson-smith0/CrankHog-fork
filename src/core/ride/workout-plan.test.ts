@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EIGHT_MIN_TEST, FTP_TEST_20MIN, rampTest } from '../workout/ftp-tests'
 import type { PowerTarget, Workout } from '../workout/model'
 import type { PlanInput, PlanTick } from './plan'
+import { SLOPE_STEP } from './slope-step'
 import { CLIMB, FLAT_ROAD, RESCUE_REST_S, WorkoutPlan, extendStep, insertRest } from './workout-plan'
 import { compileWorkout } from '../workout/compile'
 
@@ -92,6 +93,15 @@ describe('WorkoutPlan', () => {
     expect(at(plan, 370).desired?.mode).toBe('erg') // ERG takes over again at the next block
     plan.command({ type: 'nudge', delta: 40 }, 340)
     expect(at(plan, 342).desired).toEqual({ mode: 'sim', gradePct: 20 })
+  })
+
+  it('moves the road in 0.2 % steps (0.5 % with Shift) that land on exact tenths', () => {
+    const plan = new WorkoutPlan(W, { ftpW: FTP })
+    for (let i = 0; i < 15; i++) plan.command({ type: 'nudge', delta: SLOPE_STEP.small }, 340)
+    expect(at(plan, 341).desired).toEqual({ mode: 'sim', gradePct: 3 }) // from a flat road
+    for (let i = 0; i < 7; i++) plan.command({ type: 'nudge', delta: -SLOPE_STEP.small }, 340)
+    plan.command({ type: 'nudge', delta: -SLOPE_STEP.big }, 340)
+    expect(at(plan, 342).desired).toEqual({ mode: 'sim', gradePct: 1.1 })
   })
 
   it('lets the rider change the road a workout finished on', () => {

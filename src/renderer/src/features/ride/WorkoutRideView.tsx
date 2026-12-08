@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import type { ErgOffDesired } from '@core/ride/plan'
+import { SLOPE_STEP } from '@core/ride/slope-step'
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronsRight, Minus, Plus, RotateCcw, TimerReset, Trophy } from 'lucide-react'
 import { WorkoutChart } from '../../charts/WorkoutChart'
 import { getRuntime } from '../../runtime/composition'
@@ -27,7 +28,10 @@ const MODES = [
   { value: 'resistance' as const, label: 'Level', hint: 'Fixed resistance: you make the watts (↑/↓ to change)' },
   { value: 'sim' as const, label: 'Slope', hint: 'A virtual gradient: shift gears to hit the targets' },
 ]
-const NUDGE: Record<Level, { small: number; unit: string }> = { resistance: { small: 5, unit: '%' }, sim: { small: 0.5, unit: '%' } }
+const NUDGE: Record<Level, { small: number; big: number; unit: string }> = {
+  resistance: { small: 5, big: 20, unit: '%' },
+  sim: { ...SLOPE_STEP, unit: '%' },
+}
 
 /** The rider's level or slope, else the road under an ERG-off step; null while ERG holds a target. */
 const levelOf = (plan: { manual?: ErgOffDesired | null; road?: ErgOffDesired | null } | null): ErgOffDesired | null => plan?.manual ?? plan?.road ?? null
@@ -297,7 +301,7 @@ function useWorkoutHotkeys(mode: Mode, level: Level | null) {
       else if (e.key === 'e' || e.key === 'E') command({ type: 'extend', seconds: 30 })
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         const sign = e.key === 'ArrowUp' ? 1 : -1
-        if (level) command({ type: 'nudge', delta: sign * NUDGE[level].small * (big ? 4 : 1) })
+        if (level) command({ type: 'nudge', delta: sign * (big ? NUDGE[level].big : NUDGE[level].small) })
         else command({ type: 'intensity', deltaPct: sign * (big ? 5 : 1) })
       } else if (e.key === 'm' || e.key === 'M') {
         const order: Mode[] = ['erg', 'resistance', 'sim']
