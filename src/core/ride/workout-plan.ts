@@ -333,9 +333,12 @@ export class WorkoutPlan implements RidePlan {
     return stepAt(this.tl, pos) ?? (pos >= this.tl.durationS ? (this.tl.steps.at(-1) ?? null) : null)
   }
 
-  /** The road an ERG-off step starts on: flat for flat-road free rides, a climb for efforts. */
+  /**
+   * The road an ERG-off step starts on: flat for flat-road free rides, a climb for max efforts and
+   * FTP-test efforts (which are written as flat-road free rides, the way .zwo files have them).
+   */
   private baseRoad(step: TimelineStep): ErgOffDesired {
-    const flat = step.kind === 'freeride' && step.flatRoad !== false && !this.workout.ftpTest
+    const flat = step.kind === 'freeride' && step.flatRoad !== false && !this.effortSpec(step)
     return flat || this.opts.ergOff?.mode === 'resistance' ? (this.opts.ergOff ?? FLAT_ROAD) : CLIMB
   }
 

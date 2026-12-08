@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EIGHT_MIN_TEST, FTP_TEST_20MIN, rampTest } from '../workout/ftp-tests'
+import { EIGHT_MIN_TEST, FTP_TEST_20MIN, FTP_TEST_20MIN_SLOPE, rampTest } from '../workout/ftp-tests'
 import type { PowerTarget, Workout } from '../workout/model'
 import type { PlanInput, PlanTick } from './plan'
 import { SLOPE_STEP } from './slope-step'
@@ -226,6 +226,27 @@ describe('WorkoutPlan', () => {
       plan.command({ type: 'nudge', delta: -1 }, first.startS + 5)
       expect(at(plan, first.startS + 6).desired).toEqual({ mode: 'sim', gradePct: 2 })
       expect(at(plan, second.startS + 5).desired).toEqual({ mode: 'sim', gradePct: 2 })
+    })
+
+    it('rides the slope test flat, then up the climb for the effort, then flat again, keeping the rider’s ↑/↓ on each road', () => {
+      const plan = new WorkoutPlan(FTP_TEST_20MIN_SLOPE, { ftpW: FTP })
+      const warm = at(plan, 10)
+      expect(warm).toMatchObject({ segmentLabel: 'Warm-up', desired: FLAT_ROAD, road: FLAT_ROAD, targetW: null })
+      plan.command({ type: 'nudge', delta: -SLOPE_STEP.big }, 10)
+      plan.command({ type: 'nudge', delta: -SLOPE_STEP.small }, 10)
+      expect(at(plan, 11).desired).toEqual({ mode: 'sim', gradePct: -0.7 })
+
+      const effort = at(plan, 905)
+      expect(effort).toMatchObject({ segmentLabel: '20-min test effort', desired: CLIMB, targetW: 263 })
+      plan.command({ type: 'nudge', delta: -SLOPE_STEP.small }, 905)
+      expect(at(plan, 906).desired).toEqual({ mode: 'sim', gradePct: 2.8 })
+
+      expect(at(plan, 2105)).toMatchObject({ segmentLabel: 'Cool-down', desired: { mode: 'sim', gradePct: -0.7 } })
+    })
+
+    it('follows a Level setting for the whole slope test', () => {
+      const plan = new WorkoutPlan(FTP_TEST_20MIN_SLOPE, { ftpW: FTP, ergOff: { mode: 'resistance', pct: 30 } })
+      for (const m of [10, 905, 2105]) expect(at(plan, m).desired).toEqual({ mode: 'resistance', pct: 30 })
     })
 
     it('runs the 20-minute effort ERG-off with a pacing target and live projection', () => {

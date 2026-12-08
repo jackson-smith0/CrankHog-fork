@@ -132,6 +132,7 @@ It's a data-obsessed indoor cycling trainer for macOS, and [for your phone or an
 - **FTP tests.**
   - **20-minute** (Allen & Coggan). During the effort ERG turns off: the trainer puts you on a 3 % climb (↑/↓ changes it) and a pacing band and projected FTP guide you.
   - **Guided 20-minute**, with the blowout in ERG.
+  - **20-minute on slope**, for a trainer you can't shift, like one with a Zwift Cog. ERG stays off for all 40 minutes: 15 on a flat road, the 20-minute effort on the 3 % climb, then 5 back on the flat, and ↑/↓ act as your gears.
   - **8-minute.**
   - **Ramp.** It ends itself when you can't turn the pedals any more.
   - **Saving the result:** a valid, plausible result is saved automatically, with one-click undo. A drop of more than 3 %, a jump of more than 15 %, or a test with problems asks first. Simulated rides never change your FTP.
