@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '1.7.1',
+    title: 'Change a virtual slope in finer steps.',
+    points: [
+      'In Slope mode, ↑/↓ and the − / + buttons now move the slope 0.2 % at a time, and Shift 0.5 %. They were 0.5 % and 2 %.',
+      'That includes FTP test efforts with ERG off. On a trainer with one cog, like a Zwift Cog, the slope does the job of gears, and 0.2 % is roughly 10 W.',
+    ],
+  },
+  {
     version: '1.7.0',
     title: 'Ride the Pixel Road, see your calendar a week at a time, and keep Community friendly.',
     points: [
