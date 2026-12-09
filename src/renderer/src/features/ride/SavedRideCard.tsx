@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { formatDuration } from '../../ui/format'
 import { RideLevelsLine } from '../progression/RideLevels'
 import { useUpload } from '../history/use-upload'
+import { WardrobeUnlocksLine } from '../wardrobe/WardrobeUnlocksLine'
 
 /** Shown after a ride is saved: the headline numbers and what happened to the file. */
 export function SavedRideCard() {
@@ -61,6 +62,7 @@ export function SavedRideCard() {
         {s.simulated && <span className="text-accent">Simulated: not uploaded or counted in fitness or levels.</span>}
       </div>
       {!s.simulated && <RideLevelsLine rideId={s.id} />}
+      {!s.simulated && <WardrobeUnlocksLine rideId={s.id} />}
       {saved.journey && <SavedJourneyLine j={saved.journey} />}
       {uploadSkipText(saved.stravaSkip) && (
         <p className="mt-2 text-sm text-ink-dim" data-testid="strava-skip">
