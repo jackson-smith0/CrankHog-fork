@@ -3,6 +3,8 @@
 // the canvas. Capped at 30 fps; under Reduce Motion the camera holds still and
 // a frame comes once a second, for the riders, numbers, sky and weather; and
 // nothing at all while nobody can see the window. It never touches the trainer.
+// A friend's ghost, when one races the ride (community/ghost.ts), rides along
+// see-through at its gap.
 import { useEffect, type RefObject } from 'react'
 import {
   ART_H,
@@ -13,6 +15,7 @@ import {
   describeWeather,
   FLAT_ROAD,
   followCamera,
+  GHOST_IN_SHOT_M,
   hillsRoad,
   HOG_IN_SHOT_M,
   nightAmount,
@@ -42,7 +45,9 @@ import {
   type World,
   type WeatherTimeline,
 } from '@core/pixel-road'
+import { ghostDistAt } from '@core/community/ghost'
 import { advanceHogRace } from '../../brand/hog/useHogRace'
+import { friendGhostFor } from '../../community/ghost'
 import { isNative } from '../../platform/native'
 import { currentPace } from '../journeys/frame-pace'
 import { advanceRideAlong } from '../../coach/ride-along/race'
@@ -56,6 +61,7 @@ const FRAME_MS = 1000 / 30
 const NIGHT_CHECK_MS = 5_000
 const COACH_RPM = 88
 const HOG_RPM = 94
+const GHOST_RPM = 90
 const TAU = Math.PI * 2
 
 export interface Place {
@@ -73,8 +79,8 @@ const view = {
   weather: null as WeatherTimeline | null,
   cameraM: 0,
   animS: 0,
-  crank: { rider: 0, coach: 0, hog: 0 } as Record<CastKind, number>,
-  standing: { rider: false, coach: false, hog: false } as Record<CastKind, boolean>,
+  crank: { rider: 0, coach: 0, hog: 0, ghost: 0 } as Record<CastKind, number>,
+  standing: { rider: false, coach: false, hog: false, ghost: false } as Record<CastKind, boolean>,
   caches: { sprites: new SpriteCache(), sky: new Map<string, Uint32Array>() },
   /** A hog rider's board being smoked (`@core/pixel-road/smoker`). */
   smoker: SMOKER_IDLE as Smoker,
@@ -176,6 +182,8 @@ export function usePixelLoop(
     let lastPlace = ''
     // when the ride's distance last changed: it comes about once a second, and the camera aims past it by the time since
     let reading: { m: number | null; at: number } = { m: null, at: 0 }
+    // and its moving time, which a friend's ghost is placed by, the same way
+    let clock: { s: number; at: number } = { s: 0, at: 0 }
 
     const draw = (now: number) => {
       const ride = rideStore.getState()
@@ -197,6 +205,8 @@ export function usePixelLoop(
       const speedMps = moving ? (riderSpeedKmh(ride.plan, live.speedKmh) ?? 0) / 3.6 : 0
       const target = ride.active && ride.snapshot ? ride.snapshot.distanceM : null
       if (target !== reading.m) reading = { m: target, at: now }
+      const movingS = ride.snapshot?.movingS ?? 0
+      if (movingS !== clock.s) clock = { s: movingS, at: now }
       if (!reduced) {
         view.cameraM = followCamera(view.cameraM, target, speedMps, dt, (now - reading.at) / 1000)
         view.animS += dt
@@ -215,6 +225,17 @@ export function usePixelLoop(
 
       const coachGap = advanceRideAlong(now, ftpW).gapM
       const hogGap = advanceHogRace(now, ftpW).gapM
+      // a friend's ghost, from the ride's moving time and distance: smoothed between readings like the camera, except
+      // under Reduce Motion, where the camera holds still and the ghost goes by the once-a-second numbers
+      const ghost = ride.active && ride.snapshot ? friendGhostFor(ride.rideId) : null
+      let ghostGap: number | null = null
+      if (ghost) {
+        const t = movingS + (moving && !reduced ? Math.min(1, (now - clock.at) / 1000) : 0)
+        const ghostM = ghostDistAt(ghost.samples, t)
+        ghostGap = ghostM - (reduced ? (ride.snapshot?.distanceM ?? 0) : view.cameraM)
+        const rolling = moving && t < (ghost.samples.at(-1)?.tS ?? 0)
+        if (rolling && !reduced) view.crank.ghost += (GHOST_RPM / 60) * TAU * dt
+      }
       const mix = biomeAt(world, view.cameraM)
       const weather = weatherNow(view.weather!, ride.snapshot?.movingS ?? 0, mix)
 
@@ -237,6 +258,7 @@ export function usePixelLoop(
       // the far lane first, so you ride in front of them
       add('coach', coachGap)
       if (Math.abs(hogGap) <= HOG_IN_SHOT_M) add('hog', hogGap)
+      if (ghostGap !== null && Math.abs(ghostGap) <= GHOST_IN_SHOT_M) add('ghost', ghostGap)
       add('rider', 0)
 
       const imperial = settingsStore.getState().units === 'imperial'

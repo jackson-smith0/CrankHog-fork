@@ -189,6 +189,20 @@ export const CommunityPrefsSchema = z.object({
   termsAsked: z.string().max(20).nullable().default(null),
   /** "Not now" to the terms turned sharing off; agreeing later turns it back on. */
   sharingPaused: z.boolean().default(false),
+  /** The profile card friends see: lifetime totals, awards, the year of training, form, journeys (core/community/profile-card.ts). */
+  awards: z.boolean().default(true),
+  /** The next race on the profile, with a countdown friends can cheer (off until the rider turns it on). */
+  shareRace: z.boolean().default(false),
+  /** The rider's status line on their profile. */
+  status: z.string().max(80).nullable().default(null),
+  /** Up to three awards at the front of the trophy case. */
+  pinned: z.array(z.string().max(80)).max(3).default([]),
+  /** The coach writes a line for each best and friends see it on the ride (needs AI set up; off until turned on). */
+  shoutouts: z.boolean().default(false),
+  /** When each friends award step ('kudos-cannon#2') was first seen here, so it keeps its date. */
+  awardDates: z.record(z.string().max(80), z.number()).default({}),
+  /** The week whose Monday recap the rider put away ('2026-W50'). */
+  recapSeen: z.string().max(10).nullable().default(null),
 })
 
 export const AppSettingsSchema = z.object({

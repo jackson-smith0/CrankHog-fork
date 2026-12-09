@@ -5,7 +5,7 @@ export { BIOMES, BIOME_IDS, biomeAt, createWorld, type BiomeId, type BiomeMix, t
 export { followCamera } from './camera'
 export { DUSK_S, nightAmount, placeForZone, sunTimes, type Place } from './daylight'
 export { renderFrame, type CastInput, type FrameCaches, type FrameShown, type SceneInput } from './frame'
-export { castBox, castScreenX, HOG_IN_SHOT_M, intersects, LANE, pixelLayout, ART_H, ROAD_BASE, type PixelLayout, type Rect } from './layout'
+export { castBox, castScreenX, GHOST_IN_SHOT_M, HOG_IN_SHOT_M, intersects, LANE, pixelLayout, ART_H, ROAD_BASE, type PixelLayout, type Rect } from './layout'
 export { seedFromId } from './noise'
 export { Raster } from './raster'
 export { FLAT_ROAD, hillsRoad, PX_PER_M, reliefRoad, roadHeight, roadSlope, shapeSlope, visualGradePct, type RoadShape } from './road'

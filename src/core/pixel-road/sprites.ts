@@ -5,12 +5,16 @@
 // Sir Loin keeps his marks where the pixels allow (BRAND.md): the cap in the
 // accent with the track's red and white stripes, a flat heavy lid, a monocle
 // glint and its cord, and a tusk up in clear air that never touches the snout.
+//
+// A friend's ghost (a shared ride raced again) is the rider's own figure in
+// greys with no hue to speak of, so it is never his pink, the coach's colours
+// or your blue; the frame lays it over the road see-through (frame.ts).
 import { BRAND } from './palettes'
 import { alpha, hex, hsl, type Pixel } from './color'
 import { clamp, mod } from './noise'
 
-export type CastKind = 'rider' | 'coach' | 'hog'
-export const CAST_KINDS: readonly CastKind[] = ['rider', 'coach', 'hog']
+export type CastKind = 'rider' | 'coach' | 'hog' | 'ghost'
+export const CAST_KINDS: readonly CastKind[] = ['rider', 'coach', 'hog', 'ghost']
 
 export const PEDAL_FRAMES = 8
 export const SPOKE_FRAMES = 3
@@ -117,7 +121,32 @@ export function coachJersey(hue: number): { jersey: Pixel; shade: Pixel } {
   return { jersey: hsl(h, 0.72, 0.5), shade: hsl(h, 0.72, 0.36) }
 }
 
+/** The ghost's greys, kept here so a test can check none of them has a colour. */
+export const GHOST_KIT = {
+  jersey: '#d6d9de',
+  jerseyShade: '#a8acb2',
+  shorts: '#7c8088',
+  shortsFar: '#5f6269',
+  skin: '#e7e8eb',
+  skinFar: '#babdc2',
+  shoe: '#5f6269',
+  frame: '#eff0f2',
+  frameFar: '#a8acb2',
+  tire: '#4b4e54',
+  spoke: '#91959c',
+  hub: '#cacdd2',
+  helmet: '#f5f6f7',
+  stripe: '#babdc2',
+} as const
+
 function kit(k: SpriteKey): Kit {
+  if (k.kind === 'ghost') {
+    const g = GHOST_KIT
+    return {
+      jersey: hex(g.jersey), jerseyShade: hex(g.jerseyShade), shorts: hex(g.shorts), shortsFar: hex(g.shortsFar), skin: hex(g.skin), skinFar: hex(g.skinFar), shoe: hex(g.shoe),
+      frame: hex(g.frame), frameFar: hex(g.frameFar), tire: hex(g.tire), spoke: hex(g.spoke), hub: hex(g.hub), helmet: hex(g.helmet), stripe: hex(g.stripe), head: 'human',
+    }
+  }
   if (k.kind === 'rider')
     return { ...BASE, jersey: hex(BRAND.stayer), jerseyShade: hex('#153f99'), skin: hex('#efb98f'), skinFar: hex('#c9906a'), shoe: hex('#1a2034'), frame: hex('#dfe5ee'), frameFar: hex('#9aa6b8'), helmet: hex('#f2f6fb'), stripe: hex(BRAND.azure), head: 'human' }
   if (k.kind === 'coach') {

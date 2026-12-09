@@ -6,7 +6,7 @@ import { DUSK_S, nightAmount, placeForZone, sunTimes } from './daylight'
 import { BRAND, paletteFor, ROLES } from './palettes'
 import { CLEAR, FADE_S, describeWeather, effectOf, localKind, weatherNow, weatherTimeline, WEATHER_KINDS } from './weather'
 import { ZONES } from './zones'
-import { coachJersey } from './sprites'
+import { coachJersey, GHOST_KIT, rasterSprite } from './sprites'
 
 function hsl(c: number): { h: number; s: number; l: number } {
   const [r, g, b] = [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map((v) => v / 255) as [number, number, number]
@@ -172,6 +172,20 @@ describe('palettes', () => {
       expect(Math.abs(hsl(jersey).h - riderHue), `hue ${h}`).toBeGreaterThan(15)
       expect(pinkJersey(jersey), `hue ${h}`).toBe(false)
       expect(pinkJersey(shade), `hue ${h}`).toBe(false)
+    }
+  })
+
+  it('dresses a friend’s ghost in greys: never pink, never the coach’s or your colours, never any colour', () => {
+    const chroma = (c: number) => Math.max(c & 255, (c >>> 8) & 255, (c >>> 16) & 255) - Math.min(c & 255, (c >>> 8) & 255, (c >>> 16) & 255)
+    for (const c of Object.values(GHOST_KIT)) {
+      expect(pinkJersey(hex(c)), c).toBe(false)
+      expect(chroma(hex(c)), c).toBeLessThanOrEqual(12)
+    }
+    // and nothing else gets into the sprite but its Night outline
+    const night = hex(BRAND.night) >>> 0
+    for (const standing of [false, true]) {
+      const px = new Set(rasterSprite({ kind: 'ghost', frame: 3, spoke: 1, tilt: 2, standing }).px)
+      for (const p of px) if (p !== 0 && p !== night) expect(chroma(p)).toBeLessThanOrEqual(12)
     }
   })
 

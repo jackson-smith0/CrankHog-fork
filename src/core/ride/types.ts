@@ -1,4 +1,5 @@
 // Persistent ride types (stored in IndexedDB by the renderer).
+import type { RideExtras } from '../community/extras'
 
 export type RideKind = 'free' | 'workout' | 'route' | 'ftp-test'
 
@@ -76,6 +77,8 @@ export interface RideSummary {
   imported?: { fileName: string; device?: string }
   /** AI post-ride debrief (markdown), cached once generated. */
   debrief?: string
+  /** What only the ride could see: its journey, Sir Loin's race, bridges, climbs, the coach's shout-out (core/community/extras.ts). */
+  extras?: RideExtras
   fit?: { fileName: string; path?: string; bytes: number }
   uploads?: {
     strava?: { status: 'queued' | 'uploading' | 'done' | 'error' | 'skipped'; activityId?: string; error?: string; at?: number }

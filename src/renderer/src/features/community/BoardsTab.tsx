@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useNow } from '../../ui/useNow'
 import type { FeedActivity } from '@core/community/activity'
 import { BOARD_METRICS, leaderboard, periodWindow, type BoardMetric, type BoardPeriod } from '@core/community/boards'
@@ -10,6 +11,7 @@ import { useSettings } from '../../stores/settings'
 import { Segmented } from '../../ui/Segmented'
 import { formatDurationShort } from '../../ui/format'
 import { cn } from '../../ui/cn'
+import { HillBoard } from './HillBoard'
 import { Empty, RiderFace } from './shared'
 
 /** This week's or month's totals, or FTP per kilo, for you and your friends. */
@@ -87,13 +89,16 @@ export function BoardsTab() {
             <li key={r.rider.userId} className={cn('flex items-center gap-3 px-4 py-3', r.rider.userId === me && 'bg-accent/5')}>
               <span className="w-6 text-center font-display text-lg font-bold tabular-nums text-ink-dim">{r.rank || '·'}</span>
               <RiderFace rider={r.rider} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.rider.userId === me ? `${r.rider.name} (you)` : r.rider.name}</span>
+              <Link to="/community/rider/$userId" params={{ userId: r.rider.userId }} className="min-w-0 flex-1 truncate text-sm font-medium hover:text-accent">
+                {r.rider.userId === me ? `${r.rider.name} (you)` : r.rider.name}
+              </Link>
               {metric !== 'wkg' && <span className="text-xs text-ink-faint">{r.rides === 1 ? '1 ride' : `${r.rides} rides`}</span>}
               <span className="w-28 text-right font-display text-lg font-bold tabular-nums">{show(r.value)}</span>
             </li>
           ))}
         </ol>
       )}
+      <HillBoard />
     </div>
   )
 }

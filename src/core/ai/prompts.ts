@@ -73,6 +73,10 @@ Write a short, fun ride title (max 8 words) and a 1-3 sentence description for a
 
 Return JSON only, matching the schema.`
 
+export const SHOUT_OUT_SYSTEM = `${PRODUCT}
+
+You are the rider's coach. The rider just set a best on a ride, and your line goes on that ride in their friends' Community feed. Write ONE line, at most 25 words, about the best, in your own voice as the coach settings below describe it. Name the number. Talk about the rider in the third person ("they"), since their friends are reading. No hashtags, no emoji, no quotation marks. Return the line only.`
+
 const LANGUAGE: Record<'clean' | 'mild' | 'unhinged', string> = {
   clean: 'Language: clean. No profanity at all, not even mild words like damn or hell.',
   mild: 'Language: mild. Light swearing only (damn, hell, crap, bloody, pissed); never the f-word or anything harsher.',

@@ -20,6 +20,7 @@ import { WhereTo } from '../journeys/WhereTo'
 import { GuardBanner } from './GuardBanner'
 import { CueBanner } from './CueBanner'
 import { FtpResultCard } from './FtpResultCard'
+import { FriendGhostReadout } from './FriendGhostReadout'
 import { SavedRideCard } from './SavedRideCard'
 import { chooseRide } from './setup'
 
@@ -153,6 +154,7 @@ export function FreeRidePage() {
       <div className="mb-4 space-y-3">
         <CueBanner />
         <RideViews />
+        <FriendGhostReadout />
         <FtpResultCard />
         <SavedRideCard />
         <RecordingBar />

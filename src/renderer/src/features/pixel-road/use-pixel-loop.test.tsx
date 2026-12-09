@@ -4,6 +4,7 @@ import { createWorld, pixelLayout, renderFrame, roadHeight, seedFromId, type Sce
 import type * as PixelRoadCore from '@core/pixel-road'
 import type { CrankHogBridge, EventMap } from '@shared/ipc/contract'
 import { EMPTY_FRAME, type LiveRide } from '@shared/live'
+import { armFriendGhost, bindFriendGhost, friendGhostStore } from '../../community/ghost'
 import { liveStore } from '../../stores/live'
 import { rideStore } from '../../stores/ride'
 import { startWindowShown } from '../../stores/window-shown'
@@ -202,5 +203,34 @@ describe('the Pixel Road loop', () => {
     ;({ road, cameraM } = lastScene())
     const world = createWorld(seedFromId('ride-graded'))
     for (let d = -30; d <= 70; d += 5) expect(road!.height(cameraM + d)).toBe(roadHeight(world, cameraM + d))
+  })
+
+  it('draws a friend’s ghost racing the ride at its gap, and only while it’s in shot', () => {
+    inSight()
+    // 10 m/s from the start: at 125 s it's at 1250 m, 250 m up the road from the rider's 1000 m (riding() is 8 m/s)
+    armFriendGhost({ activityId: 'a1', riderName: 'Sam', rideName: 'Box Hill', samples: Array.from({ length: 2000 }, (_, t) => ({ tS: t, distM: t * 10 })) })
+    bindFriendGhost('ride-ghost', 'free')
+    riding('ride-ghost', 1000)
+    const canvas = fakeCanvas()
+    const { rerender } = renderHook(({ reduced }) => usePixelLoop(canvas.ref, pixelLayout(600, 1), { ...options, reduced }), { initialProps: { reduced: true } })
+    vi.advanceTimersByTime(1000)
+    // (Sir Loin comes and goes on his own)
+    const kinds = () => lastScene().cast.map((c) => c.kind).filter((k) => k !== 'hog')
+    expect(kinds()).toEqual(['coach', 'rider'])
+
+    // the ghost 40 m ahead: drawn before you, ahead of you on screen
+    act(() => rideStore.setState({ snapshot: { state: 'riding', distanceM: 1000, movingS: 104 } as LiveRide }))
+    vi.advanceTimersByTime(1000)
+    expect(kinds()).toEqual(['coach', 'ghost', 'rider'])
+    const x = (k: string) => lastScene().cast.find((c) => c.kind === k)!.x
+    expect(x('ghost')).toBeGreaterThan(x('rider'))
+
+    // and smoothed between readings with motion welcome
+    rerender({ reduced: false })
+    vi.advanceTimersByTime(500)
+    expect(kinds()).toContain('ghost')
+    friendGhostStore.setState({ ghost: null })
+    vi.advanceTimersByTime(100)
+    expect(kinds()).not.toContain('ghost')
   })
 })

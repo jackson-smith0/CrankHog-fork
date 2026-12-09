@@ -71,6 +71,8 @@ const BOARD_PX = hex(BRAND.board)
 const LAMP = hex('#fff2c4')
 const FRONT_LIGHT = hex('#fff6d0')
 const REAR_LIGHT = hex(BRAND.sprinter)
+/** How solid a friend's ghost is drawn: see-through, so it never reads as someone really there. */
+export const GHOST_ALPHA = 5 / 8
 const DUST_HAZE = hex('#e9b878')
 const MOON = [92, 40, 8] as const // x from the right
 
@@ -752,6 +754,11 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     const bob = k.bob ?? 0
     const X = Math.round(k.x)
     const Y = Math.round(ROAD_BASE - road.height(m) + LANE[k.kind])
+    // a ghost casts no shadow, carries no lights and lets the road show through
+    if (k.kind === 'ghost') {
+      r.blendBlit(sprite, X - sprite.ox, Y - sprite.oy - bob, GHOST_ALPHA)
+      continue
+    }
     r.rect(X - 12, Y, 24, 1, P(biomeAt(world, m).a).roadShade)
     const lights = s.night > 0.3 && k.kind !== 'hog'
     if (lights) for (let q = 0; q < 46; q++) r.blendRect(X + 13 + q, Y - 18 + q * 0.37 - q * 0.11, 1, q * 0.22 + 1, LAMP, Math.round(0.2 * s.night * 8) / 8)

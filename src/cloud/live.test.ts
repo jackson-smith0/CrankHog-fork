@@ -27,6 +27,12 @@ function sql(query: string): string {
   return execFileSync('docker', ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-tA', '-c', query], { encoding: 'utf8' }).trim()
 }
 
+/**
+ * Whether the stack has *_community_profiles_fixes.sql. The checks run against the five migrations hosted had
+ * before it (the app must work there) and against all six; the review fixes' own checks need the sixth.
+ */
+const FIXES = LIVE && sql(`select to_regclass('public.community_limits') is not null`) === 't'
+
 const memoryStorage = () => {
   const m = new Map<string, string>()
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
@@ -200,7 +206,7 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
   const bStorage = memoryStorage()
   const cStorage = memoryStorage()
   const tokenOf = (s: ReturnType<typeof memoryStorage>) => (JSON.parse(s.getItem('crankhog-cloud')!) as { access_token: string }).access_token
-  /** What B gets asking the profiles table directly, past my_friends(). */
+  /** What B gets asking the profiles table directly, past my_friends(): only B's own row (*_community_profiles_fixes.sql). */
   const profilesAsB = async () => {
     const token = (JSON.parse(bStorage.getItem('crankhog-cloud')!) as { access_token: string }).access_token
     const res = await fetch(`${cfg.url}/rest/v1/profiles?select=display_name,ftp_w,weight_kg`, { headers: { apikey: cfg.key, authorization: `Bearer ${token}` } })
@@ -213,9 +219,9 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
     a = await signUp(cfg, emails.a)
     b = await signUp(cfg, emails.b, bStorage)
     c = await signUp(cfg, emails.c, cStorage)
-    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true })
-    await b.community.saveProfile({ displayName: 'Bo', photo: null, ftpW: 300, weightKg: 75, shareRides: true })
-    await c.community.saveProfile({ displayName: 'Cy', photo: null, ftpW: null, weightKg: null, shareRides: true })
+    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true, status: null, card: null })
+    await b.community.saveProfile({ displayName: 'Bo', photo: null, ftpW: 300, weightKg: 75, shareRides: true, status: null, card: null })
+    await c.community.saveProfile({ displayName: 'Cy', photo: null, ftpW: null, weightKg: null, shareRides: true, status: null, card: null })
   }, 60_000)
 
   it('shows a ride only to friends, and kudos and comments only on rides you can see', async () => {
@@ -235,7 +241,8 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
     expect(await b.community.addFriend(`${codeA.slice(0, 4)}-${codeA.slice(4)}`)).toBe('accepted') // they'd asked already
     expect(await b.community.addFriend(emails.a)).toBe('already')
     expect((await a.community.friends())[0]).toEqual(expect.objectContaining({ name: 'Bo', direction: 'friend', ftpW: 300 }))
-    expect(await profilesAsB()).toEqual(['Bo', 'Ray'])
+    // with the fixes, friends too come only through my_friends() and rider_profile(), which hide what a report holds back
+    expect(await profilesAsB()).toEqual(FIXES ? ['Bo'] : ['Bo', 'Ray'])
 
     const feed = await b.community.feed()
     expect(feed.activities.map((x) => [x.rideId, x.avgPower])).toEqual([['r1', 200]])
@@ -283,10 +290,10 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
   })
 
   it('stops showing rides when sharing is off, and everything when the friendship ends', async () => {
-    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: false })
+    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: false, status: null, card: null })
     expect((await b.community.feed()).activities).toEqual([])
     expect((await a.community.feed()).activities).toHaveLength(1) // still your own
-    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true })
+    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true, status: null, card: null })
     expect((await b.community.feed()).activities).toHaveLength(1)
 
     await a.community.join('2026-12:distance', true)
@@ -355,7 +362,7 @@ describe.skipIf(!LIVE)('community safety, against a local Supabase', () => {
     )
     for (const who of ['a', 'b', 'c', 'd'] as const) {
       api[who] = await signUp(cfg, emails[who], stores[who])
-      await api[who].community.saveProfile({ displayName: { a: 'Ann', b: 'Bea', c: 'Cal', d: 'Dot' }[who], photo: null, ftpW: 250, weightKg: 70, shareRides: true })
+      await api[who].community.saveProfile({ displayName: { a: 'Ann', b: 'Bea', c: 'Cal', d: 'Dot' }[who], photo: null, ftpW: 250, weightKg: 70, shareRides: true, status: null, card: null })
       uid[who] = (await api[who].community.profile())!.userId
     }
     // Ann, Bea and Cal are all friends; Dot is a stranger
@@ -444,11 +451,11 @@ describe.skipIf(!LIVE)('community safety, against a local Supabase', () => {
   })
 
   it('shows a reported rider as "Rider" with no photo until the moderator decides', async () => {
-    await api.c.community.saveProfile({ displayName: 'Cal', photo: 'data:image/jpeg;base64,AAAA', ftpW: 250, weightKg: 70, shareRides: true })
+    await api.c.community.saveProfile({ displayName: 'Cal', photo: 'data:image/jpeg;base64,AAAA', ftpW: 250, weightKg: 70, shareRides: true, status: null, card: null })
     await api.a.community.report('rider', uid.c, 'offensive', null)
     const cal = (await api.b.community.friends()).find((f) => f.userId === uid.c)!
     expect(cal).toEqual(expect.objectContaining({ name: 'Rider', photo: null }))
-    expect(caught.at(-1)!.body.subject).toBe('CrankHog report: a name or photo by Cal')
+    expect(caught.at(-1)!.body.subject).toBe('CrankHog report: a name, photo or status by Cal')
     sql(`select public.moderate('${reportId(`target_id = '${uid.c}'`)}', 'dismiss')`)
     expect((await api.b.community.friends()).find((f) => f.userId === uid.c)!.name).toBe('Cal')
   })
@@ -518,4 +525,462 @@ describe.skipIf(!LIVE)('community safety, against a local Supabase', () => {
     const read = await fetch(`${cfg.url}/rest/v1/reports?select=id`, { headers: { apikey: cfg.key } })
     expect(read.status === 200 ? await read.json() : []).toEqual([])
   })
+})
+
+describe.skipIf(!LIVE)('community profiles, duels, crews and challenges, against a local Supabase', () => {
+  let cfg: CloudConfig & { mail: string }
+  const run = `p${Date.now().toString(36)}`
+  const who = ['a', 'b', 'c', 'd'] as const
+  type Who = (typeof who)[number]
+  const emails = { a: `ada-${run}@crankhog.test`, b: `ben-${run}@crankhog.test`, c: `cat-${run}@crankhog.test`, d: `dan-${run}@crankhog.test` }
+  const stores = { a: memoryStorage(), b: memoryStorage(), c: memoryStorage(), d: memoryStorage() }
+  const api: Record<Who, CloudApi> = {} as never
+  const uid: Record<Who, string> = {} as never
+  const token = (w: Who) => (JSON.parse(stores[w].getItem('crankhog-cloud')!) as { access_token: string }).access_token
+  const rest = (w: Who, path: string, init: RequestInit = {}) =>
+    fetch(`${cfg.url}/rest/v1/${path}`, { ...init, headers: { apikey: cfg.key, authorization: `Bearer ${token(w)}`, 'content-type': 'application/json', ...init.headers } })
+  const ride = (rideId: string, distanceM = 30_000) => ({ rideId, startedAt: Date.now() - 3_600_000, name: 'Endurance', kind: 'free', movingS: 3600, distanceM, climbM: 300, kj: 700, tss: 60, avgPower: 200, np: 210, avgHr: null, ftpW: 250, weightKg: 75, powerTrace: null, detail: null, streamsPath: null })
+  const card = { v: 1, updatedAt: 1, since: 1, totals: { rides: 3, distanceM: 90_000, climbM: 900, movingS: 10_800, kj: 2_100, longestM: 30_000, longestS: 3600 }, sports: { ride: 3, run: 0, swim: 0, other: 0 }, year: null, curve: null, form: null, levels: null, coach: null, passport: [], awards: [{ id: 'first-ride', tier: 1, at: 1 }], pinned: ['first-ride'], race: { name: 'Mallorca 312', date: '2027-04-24', priority: 'A' }, wrapped: null, hills: [{ courseId: 'ventoux', climbId: 's218', seconds: 3900, at: 1 }] }
+  const week = () => {
+    const d = new Date()
+    d.setHours(0, 0, 0, 0)
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+    const end = new Date(d)
+    end.setDate(end.getDate() + 7)
+    return { startsAt: d.getTime(), endsAt: end.getTime() }
+  }
+
+  beforeAll(async () => {
+    cfg = localStack()
+    for (const w of who) {
+      api[w] = await signUp(cfg, emails[w], stores[w])
+      await api[w].community.saveProfile({ displayName: { a: 'Ada', b: 'Ben', c: 'Cat', d: 'Dan' }[w], photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
+      uid[w] = (await api[w].community.profile())!.userId
+    }
+    // Ada is friends with Ben and Cat; Ben and Cat aren't friends; Dan joins later with Ada's code
+    for (const [x, y] of [['a', 'b'], ['a', 'c']] as const) {
+      expect(await api[x].community.addFriend(emails[y])).toBe('requested')
+      expect(await api[y].community.addFriend(emails[x])).toBe('accepted')
+    }
+    await api.a.community.publish([ride('a1', 40_000)])
+    await api.b.community.publish([ride('b1', 25_000), ride('b2', 15_000)])
+    await api.c.community.publish([ride('c1', 20_000)])
+  }, 90_000)
+
+  it('shows a friend the profile card and status line, and nobody else', async () => {
+    await api.a.community.saveProfile({ displayName: 'Ada', photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: 'Building for Mallorca', card: card as never })
+    const seen = await api.b.community.riderProfile(uid.a)
+    expect(seen).toEqual(expect.objectContaining({ name: 'Ada', status: 'Building for Mallorca', friendsSince: expect.any(Number) }))
+    expect(seen!.card!.totals.rides).toBe(3)
+    expect(seen!.card!.race!.name).toBe('Mallorca 312')
+    expect(await api.b.community.riderProfile(uid.c)).toBeNull()
+    expect(await api.d.community.riderProfile(uid.a)).toBeNull()
+    const now = await api.b.community.friendsNow()
+    expect(now).toEqual([expect.objectContaining({ userId: uid.a, status: 'Building for Mallorca', hills: [expect.objectContaining({ climbId: 's218', seconds: 3900 })] })])
+    // a rider can't say who brought them in, or when they joined
+    const sneak = await rest('b', `profiles?user_id=eq.${uid.b}`, { method: 'PATCH', body: JSON.stringify({ referred_by: uid.a }) })
+    expect(sneak.status).toBeGreaterThanOrEqual(400)
+  })
+
+  it('marks a rider as riding now for their friends', async () => {
+    await api.a.community.setRiding(true)
+    expect((await api.b.community.friendsNow())[0]!.ridingAt).toEqual(expect.any(Number))
+    await api.a.community.setRiding(false)
+    expect((await api.b.community.friendsNow())[0]!.ridingAt).toBeNull()
+  })
+
+  it('counts kudos either way and the riders a friend code brought in', async () => {
+    const id = (await api.b.community.feed()).activities.find((x) => x.rideId === 'a1')!.id
+    await api.b.community.kudos(id, true)
+    expect(await api.a.community.kudosCounts(uid.b)).toEqual({ given: 0, received: 1, recruits: 0 })
+    expect((await api.b.community.kudosCounts(uid.a)).given).toBe(1)
+    expect(await api.d.community.kudosCounts(uid.a)).toEqual({ given: 0, received: 0, recruits: 0 })
+    const code = (await api.a.community.profile())!.friendCode
+    expect(await api.d.community.addFriend(code)).toBe('requested')
+    expect((await api.a.community.kudosCounts()).recruits).toBe(1)
+    await api.a.community.answerFriend(uid.d, false)
+  })
+
+  it('takes reactions on rides a rider can see, and only those', async () => {
+    const id = (await api.b.community.feed()).activities.find((x) => x.rideId === 'a1')!.id
+    await api.b.community.react(id, 'fire', true)
+    await api.b.community.react(id, 'fire', true)
+    await api.b.community.react(id, 'hog', true)
+    expect((await api.c.community.feed()).reactions.filter((r) => r.activityId === id).map((r) => r.kind).sort()).toEqual(['fire', 'hog'])
+    await expect(api.d.community.react(id, 'fire', true)).rejects.toThrow()
+    await api.b.community.react(id, 'hog', false)
+    expect((await api.a.community.feed()).reactions.map((r) => r.kind)).toEqual(['fire'])
+  })
+
+  it('runs a weekly duel between friends, sums it from their rides, and shows it to a friend of either', async () => {
+    const { startsAt, endsAt } = week()
+    const d = await api.a.community.startDuel(uid.b, 'distance', startsAt, endsAt)
+    // the fixes say which rule; before them the app says it can't start, never the raw duplicate-key text
+    await expect(api.a.community.startDuel(uid.b, 'time', startsAt, endsAt)).rejects.toThrow(FIXES ? /waiting for an answer already/ : /can’t start/)
+    // not friends: turned down with a reason, never "Signed out of the cloud"
+    await expect(api.d.community.startDuel(uid.a, 'distance', startsAt, endsAt)).rejects.toThrow(/can’t start/)
+    expect((await api.b.community.duels()).find((x) => x.id === d.id)?.status).toBe('pending')
+    // Cat is Ada's friend, not Ben's: she sees the duel once it's on, not before
+    expect((await api.c.community.duels()).map((x) => x.id)).not.toContain(d.id)
+    await api.b.community.answerDuel(d.id, true)
+    expect((await api.c.community.duels()).map((x) => x.id)).toContain(d.id)
+    expect(await api.c.community.duelScores([d.id])).toEqual([{ id: d.id, challengerTotal: 40_000, opponentTotal: 40_000 }])
+    expect(await api.d.community.duelScores([d.id])).toEqual([])
+    // a rider who stops sharing rides counts nothing
+    await api.b.community.saveProfile({ displayName: 'Ben', photo: null, ftpW: 250, weightKg: 75, shareRides: false, status: null, card: null })
+    expect((await api.a.community.duelScores([d.id]))[0]!.opponentTotal).toBe(0)
+    await api.b.community.saveProfile({ displayName: 'Ben', photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
+  })
+
+  it('sends a cheer only to a friend, shows it only to the two of them, and the moderator can take it down', async () => {
+    await api.b.community.sendCheer(uid.a, '2027-04-24', 'Mallorca 312', 'Send it')
+    await expect(api.d.community.sendCheer(uid.a, '2027-04-24', null, 'hi')).rejects.toThrow()
+    const cheer = (await api.a.community.cheers()).find((x) => x.from === uid.b)!
+    expect(cheer).toEqual(expect.objectContaining({ to: uid.a, raceOn: '2027-04-24', raceName: 'Mallorca 312', body: 'Send it' }))
+    expect(await api.c.community.cheers()).toEqual([])
+    await api.a.community.report('cheer', cheer.id, 'other', null)
+    expect((await api.a.community.cheers()).map((x) => x.id)).not.toContain(cheer.id)
+    expect((await api.b.community.cheers()).map((x) => x.id)).toContain(cheer.id)
+    const report = sql(`select id from public.reports where kind = 'cheer' and target_id = '${cheer.id}'`)
+    expect(sql(`select public.moderate('${report}', 'remove')`)).toBe('Taken down.')
+    expect(sql(`select count(*) from public.cheers where id = '${cheer.id}'`)).toBe('0')
+  })
+
+  it('sends a workout to a friend, who takes it', async () => {
+    await api.b.community.sendGift(uid.a, { v: 1, format: 'zwo', zwo: '<workout_file/>', minutes: 60 }, 'Over-unders', 'Hurts in a good way')
+    await expect(api.d.community.sendGift(uid.a, { v: 1 }, 'x', null)).rejects.toThrow()
+    const g = (await api.a.community.gifts()).find((x) => x.from === uid.b)!
+    expect(g).toEqual(expect.objectContaining({ name: 'Over-unders', note: 'Hurts in a good way', status: 'pending' }))
+    expect(await api.c.community.gifts()).toEqual([])
+    // only the friend it went to answers it
+    await api.c.community.answerGift(g.id, true)
+    expect((await api.a.community.gifts()).find((x) => x.id === g.id)!.status).toBe('pending')
+    await api.a.community.answerGift(g.id, true)
+    expect((await api.b.community.gifts()).find((x) => x.id === g.id)!.status).toBe('accepted')
+  })
+
+  it('makes a crew of friends whose members see each other’s totals but not their rides', async () => {
+    const crew = await api.a.community.createCrew('Tuesday lot')
+    expect(await api.a.community.inviteToCrew(crew, uid.b)).toBe('invited')
+    expect(await api.a.community.inviteToCrew(crew, uid.c)).toBe('invited')
+    expect(await api.a.community.inviteToCrew(crew, uid.c)).toBe('already')
+    expect(await api.a.community.inviteToCrew(crew, uid.d)).toBe('not_friends')
+    await expect(api.d.community.inviteToCrew(crew, uid.a)).rejects.toThrow()
+    expect((await api.b.community.crews()).find((x) => x.id === crew)).toEqual(expect.objectContaining({ name: 'Tuesday lot', myStatus: 'invited', invitedBy: 'Ada' }))
+    await api.b.community.answerCrew(crew, true)
+    await api.c.community.answerCrew(crew, true)
+    const { startsAt, endsAt } = week()
+    const board = await api.c.community.crewBoard(crew, startsAt, endsAt)
+    // Ben isn't Cat's friend: with the fixes he's counted over the UTC week this one stands for, before them over hers
+    const localWeek = Number(sql(`select coalesce(sum(distance_m), 0) from public.activities where user_id = '${uid.b}' and started_at >= to_timestamp(${startsAt / 1000}) and started_at < to_timestamp(${endsAt / 1000})`))
+    const utcWeek = Number(sql(`select coalesce(sum(distance_m), 0) from public.activities where user_id = '${uid.b}' and started_at >= date_trunc('week', (to_timestamp(${startsAt / 1000}) + interval '14 hours') at time zone 'UTC') at time zone 'UTC' and started_at < (date_trunc('week', (to_timestamp(${startsAt / 1000}) + interval '14 hours') at time zone 'UTC') + interval '7 days') at time zone 'UTC'`))
+    expect(board.map((m) => [m.name, m.distanceM]).sort()).toEqual([
+      ['Ada', 40_000],
+      ['Ben', FIXES ? utcWeek : localWeek],
+      ['Cat', 20_000],
+    ])
+    // Cat still can't see Ben's rides
+    expect((await api.c.community.feed()).activities.map((x) => x.rideId)).not.toContain('b1')
+    expect(await api.d.community.crewBoard(crew, 0, Date.now())).toEqual([])
+    // only the owner renames it or sets its journey
+    await api.c.community.renameCrew(crew, 'Cat’s crew')
+    expect((await api.a.community.crews()).find((x) => x.id === crew)!.name).toBe('Tuesday lot')
+    await api.a.community.setCrewJourney(crew, 'ventoux')
+    expect((await api.b.community.crews()).find((x) => x.id === crew)!.journeyCourse).toBe('ventoux')
+    // a reported name shows as "Crew" until the moderator decides; taking it down renames it for good
+    await api.c.community.report('crew', crew, 'offensive', null)
+    expect((await api.c.community.crews()).find((x) => x.id === crew)!.name).toBe('Crew')
+    expect((await api.a.community.crews()).find((x) => x.id === crew)!.name).toBe('Tuesday lot')
+    const report = sql(`select id from public.reports where kind = 'crew' and target_id = '${crew}'`)
+    sql(`select public.moderate('${report}', 'remove')`)
+    expect((await api.a.community.crews()).find((x) => x.id === crew)!.name).toBe('Crew')
+    expect((await api.b.community.crews()).find((x) => x.id === crew)!.name).toBe('Crew')
+    // the owner leaving hands it to the longest-standing member
+    await api.a.community.leaveCrew(crew)
+    expect((await api.b.community.crews()).find((x) => x.id === crew)!.owner).toBe(uid.b)
+  })
+
+  it('sets a custom challenge for friends, skipping anyone who isn’t one, and adds up who joined', async () => {
+    const id = await api.a.community.createChallenge({ title: 'December 100', metric: 'distance', goal: 100_000, startsAt: Date.now() - 86_400_000, endsAt: Date.now() + 86_400_000, invite: [uid.b, uid.d] })
+    expect((await api.b.community.challenges()).find((x) => x.id === id)).toEqual(expect.objectContaining({ title: 'December 100', myStatus: 'invited', ownerName: 'Ada' }))
+    expect(await api.d.community.challenges()).toEqual([])
+    await api.b.community.answerChallenge(id, true)
+    const board = await api.a.community.challengeBoard(id)
+    expect(board.map((r) => [r.name, r.value]).sort()).toEqual([
+      ['Ada', 40_000],
+      ['Ben', 40_000],
+    ])
+    expect(await api.c.community.challengeBoard(id)).toEqual([])
+    await api.a.community.deleteChallenge(id)
+    expect(await api.b.community.challenges()).toEqual([])
+  })
+
+  it('clears duels, cheers and gifts between two riders when one blocks the other', async () => {
+    await api.b.community.sendCheer(uid.a, '2027-04-24', null, 'Again')
+    await api.b.community.block(uid.a)
+    expect((await api.a.community.cheers()).filter((x) => x.from === uid.b)).toEqual([])
+    expect((await api.a.community.duels()).filter((x) => x.opponent === uid.b)).toEqual([])
+    expect((await api.a.community.gifts()).filter((x) => x.from === uid.b)).toEqual([])
+    expect(await api.a.community.riderProfile(uid.b)).toBeNull()
+    await api.b.community.unblock(uid.a)
+  })
+
+  it('clears a reported rider’s status and race with their name', async () => {
+    await api.c.community.report('rider', uid.a, 'spam', null)
+    const report = sql(`select id from public.reports where kind = 'rider' and target_id = '${uid.a}' order by created_at desc limit 1`)
+    sql(`select public.moderate('${report}', 'remove')`)
+    const p = await api.c.community.riderProfile(uid.a)
+    expect(p).toEqual(expect.objectContaining({ name: 'Rider', status: null }))
+    expect(p!.card!.race).toBeNull()
+  })
+})
+
+describe.skipIf(!LIVE || !FIXES)('community review fixes, against a local Supabase', () => {
+  let cfg: CloudConfig & { mail: string }
+  const run = `f${Date.now().toString(36)}`
+  const who = ['a', 'b', 'c', 'd'] as const
+  type Who = (typeof who)[number]
+  const emails = { a: `eve-${run}@crankhog.test`, b: `fay-${run}@crankhog.test`, c: `gus-${run}@crankhog.test`, d: `hal-${run}@crankhog.test` }
+  const names = { a: 'Eve', b: 'Fay', c: 'Gus', d: 'Hal' }
+  const stores = { a: memoryStorage(), b: memoryStorage(), c: memoryStorage(), d: memoryStorage() }
+  const api: Record<Who, CloudApi> = {} as never
+  const uid: Record<Who, string> = {} as never
+  const token = (w: Who) => (JSON.parse(stores[w].getItem('crankhog-cloud')!) as { access_token: string }).access_token
+  const rest = (w: Who, path: string, init: RequestInit = {}) =>
+    fetch(`${cfg.url}/rest/v1/${path}`, { ...init, headers: { apikey: cfg.key, authorization: `Bearer ${token(w)}`, 'content-type': 'application/json', ...init.headers } })
+  const profile = (w: Who, extra: Partial<Parameters<CloudApi['community']['saveProfile']>[0]> = {}) =>
+    api[w].community.saveProfile({ displayName: names[w], photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null, ...extra })
+  const ride = (rideId: string, startedAt: number, distanceM: number) => ({ rideId, startedAt, name: 'Endurance', kind: 'free', movingS: 3600, distanceM, climbM: 0, kj: 700, tss: 60, avgPower: 200, np: 210, avgHr: null, ftpW: 250, weightKg: 75, powerTrace: null, detail: null, streamsPath: null })
+  const card = (extra: Record<string, unknown> = {}) => ({ v: 1, updatedAt: 1, since: 1, totals: { rides: 1, distanceM: 1, climbM: 0, movingS: 1, kj: 1, longestM: 1, longestS: 1 }, sports: { ride: 0, run: 0, swim: 0, other: 0 }, year: null, curve: null, form: null, levels: null, coach: null, passport: [], awards: [], pinned: [], race: null, wrapped: null, hills: [], ...extra }) as never
+  const H = 3_600_000
+  const DAY = 24 * H
+  /** Monday 00:00 UTC of this week, as the database counts it. */
+  const utcMonday = () => Number(sql(`select extract(epoch from date_trunc('week', now() at time zone 'UTC') at time zone 'UTC') * 1000`))
+  const reportCount = (target: string) => Number(sql(`select count(*) from public.reports where target_id = '${target}'`))
+  const reportOf = (target: string) => sql(`select id from public.reports where target_id = '${target}' order by created_at desc limit 1`)
+
+  beforeAll(async () => {
+    cfg = localStack()
+    // reports here email nobody
+    sql(`delete from vault.secrets where name like 'notify.%';`)
+    for (const w of who) {
+      api[w] = await signUp(cfg, emails[w], stores[w])
+      await profile(w)
+      uid[w] = (await api[w].community.profile())!.userId
+    }
+    // Eve is friends with Fay and Gus, Fay with Hal; Fay and Gus aren't friends, nor are Eve and Hal
+    for (const [x, y] of [['a', 'b'], ['a', 'c'], ['b', 'd']] as const) {
+      expect(await api[x].community.addFriend(emails[y])).toBe('requested')
+      expect(await api[y].community.addFriend(emails[x])).toBe('accepted')
+    }
+  }, 90_000)
+
+  it('adds a crew board up only over this week, this month or the journey, and a non-friend over the whole UTC week', async () => {
+    const monday = utcMonday()
+    // Fay rides late on Sunday (UTC) and early on Monday
+    await api.b.community.publish([ride('sun', monday - 2 * H, 7_000), ride('mon', monday + 30 * 60_000, 3_000)])
+    const crew = await api.a.community.createCrew('Night shift')
+    await api.a.community.inviteToCrew(crew, uid.b)
+    await api.a.community.inviteToCrew(crew, uid.c)
+    await api.b.community.answerCrew(crew, true)
+    await api.c.community.answerCrew(crew, true)
+    const fay = (rows: { name: string; distanceM: number }[]) => rows.find((m) => m.name === 'Fay')!.distanceM
+    const exact = (from: number, to: number) => Number(sql(`select coalesce(sum(distance_m), 0) from public.activities where user_id = '${uid.b}' and started_at >= to_timestamp(${from / 1000}) and started_at < to_timestamp(${to / 1000})`))
+
+    // this week as UTC+14 and as UTC−12 see it: Gus isn't Fay's friend, so he gets the UTC week either way
+    const east = { from: monday - 14 * H, to: monday - 14 * H + 7 * DAY }
+    const west = { from: monday + 12 * H, to: monday + 12 * H + 7 * DAY }
+    const utc = exact(monday, monday + 7 * DAY)
+    expect(fay(await api.c.community.crewBoard(crew, east.from, east.to))).toBe(utc)
+    expect(fay(await api.c.community.crewBoard(crew, west.from, west.to))).toBe(utc)
+    // Eve is her friend: she gets the window she asked for, Sunday's ride and all
+    expect(fay(await api.a.community.crewBoard(crew, east.from, east.to))).toBe(exact(east.from, east.to))
+    expect(exact(east.from, east.to)).toBeGreaterThanOrEqual(7_000)
+
+    // a narrower window, any other length, or a week long past, is refused
+    await expect(api.c.community.crewBoard(crew, monday - 3 * H, monday - H)).rejects.toThrow(/this week, this month/)
+    await expect(api.c.community.crewBoard(crew, Date.now() - DAY, Date.now() + DAY)).rejects.toThrow(/this week, this month/)
+    await expect(api.c.community.crewBoard(crew, monday - 21 * DAY, monday - 14 * DAY)).rejects.toThrow(/this week, this month/)
+    // 13:00 UTC on a Monday is nobody's midnight (05:00 UTC is New York's, and allowed)
+    await expect(api.c.community.crewBoard(crew, monday + 13 * H, monday + 13 * H + 7 * DAY)).rejects.toThrow(/this week, this month/)
+    expect(fay(await api.c.community.crewBoard(crew, monday + 5 * H, monday + 5 * H + 7 * DAY))).toBe(utc)
+    // this month, from the 1st where the test runs
+    const d = new Date()
+    const month = { from: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), to: new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime() }
+    expect(await api.c.community.crewBoard(crew, month.from, month.to)).toHaveLength(3)
+
+    // a journey starts by the database's clock, whatever the app says, and its board runs from then
+    await api.a.community.setCrewJourney(crew, 'ventoux')
+    const back = await rest('a', `crews?id=eq.${crew}`, { method: 'PATCH', body: JSON.stringify({ journey_started_at: '2020-01-01T00:00:00Z' }) })
+    expect(back.status).toBeLessThan(300)
+    const started = (await api.b.community.crews()).find((x) => x.id === crew)!.journeyStartedAt!
+    expect(Math.abs(started - Date.now())).toBeLessThan(5 * 60_000)
+    expect(fay(await api.c.community.crewBoard(crew, started, Date.now() + DAY))).toBe(0)
+    await expect(api.c.community.crewBoard(crew, started - DAY, Date.now() + DAY)).rejects.toThrow(/this week, this month/)
+    // and the owner can't change anything else about the crew from the app
+    const owner = await rest('a', `crews?id=eq.${crew}`, { method: 'PATCH', body: JSON.stringify({ created_at: '2020-01-01T00:00:00Z' }) })
+    expect(owner.status).toBeGreaterThanOrEqual(400)
+    await api.a.community.deleteCrew(crew)
+  })
+
+  it('hides a duel from a friend of one duellist who is kept apart from the other', async () => {
+    const monday = utcMonday()
+    const d = await api.b.community.startDuel(uid.d, 'distance', monday, monday + 7 * DAY)
+    await api.d.community.answerDuel(d.id, true)
+    // Eve is Fay's friend, not Hal's: she sees the duel and its score
+    expect((await api.a.community.duels()).map((x) => x.id)).toContain(d.id)
+    expect(await api.a.community.duelScores([d.id])).toHaveLength(1)
+    // once Hal blocks her, neither
+    await api.d.community.block(uid.a)
+    expect((await api.a.community.duels()).map((x) => x.id)).not.toContain(d.id)
+    expect(await api.a.community.duelScores([d.id])).toEqual([])
+    // Fay still sees her own
+    expect((await api.b.community.duels()).map((x) => x.id)).toContain(d.id)
+    await api.d.community.unblock(uid.a)
+    await api.b.community.cancelDuel(d.id)
+  })
+
+  it('starts a duel only for a whole week, this one or next, one at a time and ten a day, and says why not', async () => {
+    const monday = utcMonday()
+    await expect(api.a.community.startDuel(uid.c, 'time', monday + 35 * DAY, monday + 42 * DAY)).rejects.toThrow('A duel is for this week or next.')
+    await expect(api.a.community.startDuel(uid.c, 'time', monday, monday + DAY)).rejects.toThrow('A duel runs a whole week, Monday to Monday.')
+    const first = await api.a.community.startDuel(uid.c, 'time', monday, monday + 7 * DAY)
+    await expect(api.a.community.startDuel(uid.c, 'time', monday + 7 * DAY, monday + 14 * DAY)).rejects.toThrow(/waiting for an answer already/)
+    await expect(api.c.community.startDuel(uid.a, 'time', monday + 7 * DAY, monday + 14 * DAY)).rejects.toThrow(/waiting for an answer already/)
+    // answered, the next week's can be asked, but not another that overlaps this one
+    await api.c.community.answerDuel(first.id, true)
+    await expect(api.a.community.startDuel(uid.c, 'time', monday + 9 * 3_600_000, monday + 7 * DAY + 9 * 3_600_000)).rejects.toThrow(/on with them that week/)
+    // the week after, from a Monday nine hours earlier (a friend's time zone): it overlaps the last by nine hours, and that's allowed
+    const next = await api.a.community.startDuel(uid.c, 'time', monday + 7 * DAY - 9 * 3_600_000, monday + 14 * DAY - 9 * 3_600_000)
+    for (const x of [first, next]) await api.a.community.cancelDuel(x.id)
+    // its date is the database's
+    expect(Number(sql(`select count(*) from public.duels where challenger = '${uid.a}' and created_at < now() - interval '1 hour'`))).toBe(0)
+    // ten asked today (two above), whatever became of them
+    for (let i = 0; i < 8; i++) await api.a.community.cancelDuel((await api.a.community.startDuel(uid.c, 'time', monday, monday + 7 * DAY)).id)
+    await expect(api.a.community.startDuel(uid.c, 'time', monday, monday + 7 * DAY)).rejects.toThrow("You've started ten duels today. Try again tomorrow.")
+  })
+
+  it('dates cheers and sent workouts by the database’s clock, and says when there have been too many', async () => {
+    const back = await rest('b', 'cheers', { method: 'POST', body: JSON.stringify({ from_user: uid.b, to_user: uid.a, race_on: '2027-04-24', body: 'Back-dated', created_at: '2020-01-01T00:00:00Z' }) })
+    expect(back.status).toBeLessThan(300)
+    expect(sql(`select created_at > now() - interval '1 hour' from public.cheers where from_user = '${uid.b}' and body = 'Back-dated'`)).toBe('t')
+    for (let i = 0; i < 29; i++) await api.b.community.sendCheer(uid.a, '2027-04-24', null, `Go ${i}`)
+    await expect(api.b.community.sendCheer(uid.a, '2027-04-24', null, 'One more')).rejects.toThrow(/a lot of cheers for one day/)
+  })
+
+  it('lets a rider read only their own profiles row, and friends still see each other’s rides', async () => {
+    const direct = await rest('a', `profiles?select=user_id,display_name,status,card`)
+    expect(((await direct.json()) as { user_id: string }[]).map((r) => r.user_id)).toEqual([uid.a])
+    await api.b.community.publish([ride('seen', Date.now() - H, 1_000)])
+    expect((await api.a.community.feed()).activities.map((x) => x.rideId)).toContain('seen')
+    await profile('b', { shareRides: false })
+    expect((await api.a.community.feed()).activities.map((x) => x.rideId)).not.toContain('seen')
+    await profile('b')
+  })
+
+  it('counts nothing for a rider asked into a crew and not joined yet', async () => {
+    const monday = utcMonday()
+    const crew = await api.a.community.createCrew('Not yet')
+    await api.a.community.inviteToCrew(crew, uid.b)
+    await api.a.community.inviteToCrew(crew, uid.c)
+    await api.c.community.answerCrew(crew, true)
+    // Fay has rides this week; asked in and not joined, she counts nothing, to Gus (not her friend) or anyone
+    for (const w of ['a', 'c'] as const) {
+      const fay = (await api[w].community.crewBoard(crew, monday, monday + 7 * DAY)).find((m) => m.userId === uid.b)!
+      expect(fay).toEqual(expect.objectContaining({ status: 'invited', rides: 0, distanceM: 0, movingS: 0, kj: 0, tss: 0, climbM: 0 }))
+    }
+    await api.a.community.deleteCrew(crew)
+  })
+
+  it('refuses a custom challenge that has already ended', async () => {
+    const now = Date.now()
+    await expect(api.d.community.createChallenge({ title: 'Last month', metric: 'rides', goal: 1, startsAt: now - 40 * DAY, endsAt: now - 30 * DAY, invite: [] })).rejects.toThrow('A challenge has to end today or later.')
+  })
+
+  it('holds a custom coach’s name back with the rider, shows it to the moderator, and takes it down', async () => {
+    await profile('a', { card: card({ coach: { id: 'custom:x', name: 'Coach Zed' }, race: { name: 'Gran Fondo', date: '2027-05-01', priority: 'A' }, wrapped: { year: 2026, longest: { name: 'Long one', distanceM: 1, movingS: 1, at: 1 } } }) })
+    expect((await api.c.community.riderProfile(uid.a))!.card!.coach!.name).toBe('Coach Zed')
+    await api.b.community.report('rider', uid.a, 'offensive', null)
+    const held = (await api.c.community.riderProfile(uid.a))!
+    expect(held.name).toBe('Rider')
+    expect(held.card).toEqual(expect.objectContaining({ coach: null, race: null, wrapped: null }))
+    expect(held.card!.totals.rides).toBe(1)
+    expect(sql(`select content from public.reports where id = '${reportOf(uid.a)}'`)).toContain('Coach: Coach Zed')
+    sql(`select public.moderate('${reportOf(uid.a)}', 'remove')`)
+    expect(sql(`select coalesce(card ->> 'coach', 'none') || '|' || coalesce(card ->> 'wrapped', 'none') from public.profiles where user_id = '${uid.a}'`)).toBe('none|none')
+    // a card left out of a save stays as it was
+    await profile('c', { card: card({ totals: { rides: 9, distanceM: 1, climbM: 0, movingS: 1, kj: 1, longestM: 1, longestS: 1 } }) })
+    await api.c.community.saveProfile({ displayName: 'Gus', photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: 'Back', card: undefined })
+    expect((await api.a.community.riderProfile(uid.c))!).toEqual(expect.objectContaining({ status: 'Back', card: expect.objectContaining({ totals: expect.objectContaining({ rides: 9 }) }) }))
+  })
+
+  it('keeps a crew’s taken-down name down, and lets a rider report something again once it changes', async () => {
+    const crew = await api.a.community.createCrew('Grim lot')
+    await api.a.community.inviteToCrew(crew, uid.b)
+    await api.b.community.answerCrew(crew, true)
+    await api.b.community.report('crew', crew, 'offensive', null)
+    sql(`select public.moderate('${reportOf(crew)}', 'remove')`)
+    await expect(api.a.community.renameCrew(crew, 'Grim lot again')).rejects.toThrow(/taken down/)
+    expect((await api.b.community.crews()).find((x) => x.id === crew)!.name).toBe('Crew')
+    // it's still the crew for its members, and taken down for good: a new report adds nothing
+    const read = await rest('b', `crews?id=eq.${crew}&select=name`)
+    expect(await read.json()).toEqual([{ name: 'Crew' }])
+    await api.b.community.report('crew', crew, 'offensive', null)
+    expect(reportCount(crew)).toBe(1)
+    // the owner can still set its journey
+    await api.a.community.setCrewJourney(crew, 'ventoux')
+    await api.a.community.deleteCrew(crew)
+
+    // a status the moderator found fine can't be reported again as it is, but can once it changes
+    await profile('c', { status: 'Riding to the coast' })
+    await api.a.community.report('rider', uid.c, 'other', null)
+    sql(`select public.moderate('${reportOf(uid.c)}', 'dismiss')`)
+    await api.a.community.report('rider', uid.c, 'other', null)
+    expect(reportCount(uid.c)).toBe(1)
+    await profile('c', { status: 'Something worse' })
+    await api.a.community.report('rider', uid.c, 'harassment', null)
+    expect(reportCount(uid.c)).toBe(2)
+    expect(sql(`select status from public.reports where target_id = '${uid.c}' order by created_at desc limit 1`)).toBe('open')
+    sql(`select public.moderate('${reportOf(uid.c)}', 'dismiss')`)
+
+    // a new photo can be reported once an old one was found fine
+    await profile('c', { status: 'Something worse', photo: 'data:image/jpeg;base64,AAAA' })
+    await api.a.community.report('rider', uid.c, 'sexual', null)
+    sql(`select public.moderate('${reportOf(uid.c)}', 'dismiss')`)
+    await profile('c', { status: 'Something worse', photo: 'data:image/jpeg;base64,BBBB' })
+    await api.a.community.report('rider', uid.c, 'sexual', null)
+    expect(reportCount(uid.c)).toBe(4)
+    expect(sql(`select content from public.reports where id = '${reportOf(uid.c)}'`)).toMatch(/Photo: yes \([0-9a-f]{8}\)/)
+
+    // taking it down after it was dismissed takes it down: every report of it is removed, and it's held back
+    sql(`select public.moderate('${reportOf(uid.c)}', 'remove')`)
+    expect(sql(`select string_agg(distinct status, ',') from public.reports where target_id = '${uid.c}'`)).toBe('removed')
+    expect((await api.a.community.riderProfile(uid.c))!.name).toBe('Rider')
+  })
+
+  it('shows the moderator a gifted workout’s file', async () => {
+    await api.b.community.sendGift(uid.a, { v: 1, format: 'zwo', zwo: '<workout_file><description>Cue words here</description></workout_file>', minutes: 30 }, 'Tempo', null)
+    const g = (await api.a.community.gifts()).find((x) => x.from === uid.b)!
+    await api.a.community.report('gift', g.id, 'offensive', null)
+    expect(sql(`select content from public.reports where target_id = '${g.id}'`)).toContain('Cue words here')
+  })
+
+  it('counts every crew and challenge started in a day, and caps invitations', async () => {
+    const now = Date.now()
+    for (let i = 0; i < 10; i++) {
+      const id = await api.c.community.createChallenge({ title: `Week ${i}`, metric: 'rides', goal: 1, startsAt: now, endsAt: now + 7 * DAY, invite: [] })
+      await api.c.community.deleteChallenge(id)
+    }
+    await expect(api.c.community.createChallenge({ title: 'One more', metric: 'rides', goal: 1, startsAt: now, endsAt: now + DAY, invite: [] })).rejects.toThrow(/ten challenges today/)
+    for (let i = 0; i < 10; i++) await api.c.community.deleteCrew(await api.c.community.createCrew(`Crew ${i}`))
+    await expect(api.c.community.createCrew('One more')).rejects.toThrow(/ten crews today/)
+
+    const crew = await api.d.community.createCrew('Asking a lot')
+    for (let i = 0; i < 60; i++) {
+      expect(await api.d.community.inviteToCrew(crew, uid.b)).toBe('invited')
+      await api.b.community.answerCrew(crew, false)
+    }
+    await expect(api.d.community.inviteToCrew(crew, uid.b)).rejects.toThrow(/invitations/)
+    await api.d.community.deleteCrew(crew)
+  }, 60_000)
 })

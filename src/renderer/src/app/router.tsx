@@ -15,6 +15,9 @@ import { CalendarPage } from '../features/calendar/CalendarPage'
 import { RoutesPage } from '../features/routes/RoutesPage'
 import { CommunityPage } from '../features/community/CommunityPage'
 import { FriendRidePage } from '../features/community/FriendRidePage'
+import { RiderProfilePage } from '../features/community/RiderProfilePage'
+import { CrewPage } from '../features/community/CrewPage'
+import { WrappedPage } from '../features/community/WrappedPage'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -56,6 +59,14 @@ const communityRoute = createRoute({
   component: CommunityPage,
 })
 const friendRideRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/ride/$activityId', component: FriendRidePage })
+const riderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/rider/$userId', component: RiderProfilePage })
+const crewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/crew/$crewId', component: CrewPage })
+const wrappedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/community/wrapped',
+  validateSearch: (s: Record<string, unknown>): { year?: number } => (typeof s.year === 'number' && Number.isInteger(s.year) ? { year: s.year } : {}),
+  component: WrappedPage,
+})
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
@@ -70,6 +81,9 @@ const routeTree = rootRoute.addChildren([
   coachRoute,
   communityRoute,
   friendRideRoute,
+  riderRoute,
+  crewRoute,
+  wrappedRoute,
   builderRoute,
   routesRoute,
 ])

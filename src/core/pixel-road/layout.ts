@@ -18,8 +18,11 @@ export const MID_BASE = 146
 export const OBJ_BASE = 152
 export const ROAD_BASE = 174
 export const BAND = 12
-/** Lanes: how far down the road band each rider's wheels touch. The coach and Sir Loin take the far one. */
-export const LANE: Readonly<Record<CastKind, number>> = { rider: 10, coach: 5, hog: 5 }
+/**
+ * Lanes: how far down the road band each rider's wheels touch. The coach and Sir Loin take the far one; a friend's
+ * ghost rides between, just behind your shoulder when you're level, drawn before you.
+ */
+export const LANE: Readonly<Record<CastKind, number>> = { rider: 10, coach: 5, hog: 5, ghost: 7 }
 
 /** The floating metric boxes, in CSS px. */
 export const HUD_CSS = {
@@ -30,6 +33,8 @@ export const HUD_CSS = {
 
 /** Sir Loin is drawn while he is within this many metres (as in the ride-along). */
 export const HOG_IN_SHOT_M = 70
+/** A friend's ghost is drawn while it is within this many metres; level with you it rides where you do. */
+export const GHOST_IN_SHOT_M = 80
 
 export interface Rect {
   x: number
@@ -90,6 +95,7 @@ export function castScreenX(l: PixelLayout, kind: CastKind, gapM: number): numbe
   if (kind === 'rider') return l.riderX
   // level with you, the coach rides a wheel ahead in the far lane and Sir Loin a little further, so nobody is drawn on top of anyone
   if (kind === 'coach') return l.riderX + 26 + clamp(gapM / MAX_GAP_M, -1, 1) * l.artW * 0.28
+  if (kind === 'ghost') return l.riderX + clamp(gapM / GHOST_IN_SHOT_M, -1, 1) * l.artW * 0.5
   return l.riderX + 56 + clamp(gapM / HOG_IN_SHOT_M, -1.2, 1.2) * l.artW * 0.46
 }
 

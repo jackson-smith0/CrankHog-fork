@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { createWorld } from './biomes'
 import { alpha, hex } from './color'
 import { hasGlyph } from './font'
-import { renderFrame, type SceneInput } from './frame'
-import { ART_H, castBox, intersects, pixelLayout, ROAD_BASE, LANE } from './layout'
+import { GHOST_ALPHA, renderFrame, type SceneInput } from './frame'
+import { ART_H, castBox, castScreenX, GHOST_IN_SHOT_M, intersects, pixelLayout, ROAD_BASE, LANE } from './layout'
 import { BRAND } from './palettes'
 import { Raster } from './raster'
 import { ROAD_HEIGHT_MAX } from './road'
@@ -143,6 +143,35 @@ describe('the layout', () => {
     expect(LANE.coach).toBeLessThan(LANE.rider)
     expect(ROAD_BASE).toBe(174)
   })
+
+  it('rides a friend’s ghost between the lanes, where you ride when level, off the left of the screen well behind', () => {
+    expect(LANE.ghost).toBeGreaterThan(LANE.coach)
+    expect(LANE.ghost).toBeLessThan(LANE.rider)
+    for (const cssW of [240, 800, 2400]) {
+      const l = pixelLayout(cssW, 2)
+      expect(castScreenX(l, 'ghost', 0)).toBe(l.riderX)
+      expect(castScreenX(l, 'ghost', 30)).toBeGreaterThan(l.riderX)
+      expect(castScreenX(l, 'ghost', GHOST_IN_SHOT_M)).toBeLessThan(l.artW)
+      expect(castScreenX(l, 'ghost', -GHOST_IN_SHOT_M) + 30).toBeLessThan(0)
+    }
+  })
+})
+
+describe('the raster', () => {
+  it('lays a sprite over what’s there at some opacity, in eighths, leaving its clear pixels alone', () => {
+    const r = new Raster(2, 1)
+    r.fill(hex('#000000'))
+    const block = { w: 2, h: 1, px: Uint32Array.from([hex('#ffffff') >>> 0, 0]) }
+    r.blendBlit(block, 0, 0, 0.5)
+    expect(r.get(0, 0) & 255).toBe(128)
+    expect(r.get(1, 0) >>> 0).toBe(hex('#000000') >>> 0)
+    r.blendBlit(block, 0, 0, 1)
+    expect(r.get(0, 0) >>> 0).toBe(hex('#ffffff') >>> 0)
+    // and nothing for nothing
+    r.fill(hex('#000000'))
+    r.blendBlit(block, 0, 0, 0.02)
+    expect(r.get(0, 0) >>> 0).toBe(hex('#000000') >>> 0)
+  })
 })
 
 describe('a frame', () => {
@@ -188,6 +217,25 @@ describe('a frame', () => {
   it('draws night darker than day', () => {
     const sum = (r: Raster) => r.px.reduce((n, p) => n + (p & 255) + ((p >>> 8) & 255) + ((p >>> 16) & 255), 0)
     expect(sum(draw(scene({ night: 1 })))).toBeLessThan(sum(draw(scene({ night: 0 }))) * 0.7)
+  })
+
+  it('draws a friend’s ghost see-through, with no shadow under it', () => {
+    const ghost = { kind: 'ghost' as const, x: 230, crankRad: 0.3, wheelM: 2010, standing: false }
+    const without = draw(scene())
+    const withGhost = draw(scene({ cast: [scene().cast[0]!, ghost, scene().cast[1]!] }))
+    expect(withGhost.px).not.toEqual(without.px)
+    // every pixel it changed is a blend of the scene and the ghost: none is a ghost colour laid on solid
+    const sprite = rasterSprite({ kind: 'ghost', frame: 0, spoke: 0, tilt: 0, standing: false })
+    const solid = new Set(Array.from(sprite.px).filter((p) => p !== 0))
+    let changed = 0
+    for (let i = 0; i < withGhost.px.length; i++) {
+      if (withGhost.px[i] === without.px[i]) continue
+      changed++
+      expect(solid.has(withGhost.px[i]!)).toBe(false)
+    }
+    expect(changed).toBeGreaterThan(100)
+    expect(GHOST_ALPHA).toBeGreaterThan(0.3)
+    expect(GHOST_ALPHA).toBeLessThan(0.8)
   })
 
   it('draws every biome and weather at any width without leaving the frame', () => {

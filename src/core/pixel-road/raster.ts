@@ -97,6 +97,32 @@ export class Raster implements PixelBlock {
     }
   }
 
+  /** Lays a block's opaque pixels over what's there at some opacity, in eighths like blendRect: a see-through sprite. */
+  blendBlit(src: PixelBlock, dx: number, dy: number, a: number): void {
+    const q = Math.round(Math.min(1, Math.max(0, a)) * 8) / 8
+    if (q <= 0) return
+    if (q >= 1) return this.blit(src, dx, dy)
+    const X = Math.round(dx)
+    const Y = Math.round(dy)
+    const u = 1 - q
+    for (let y = 0; y < src.h; y++) {
+      const ty = Y + y
+      if (ty < 0 || ty >= this.h) continue
+      for (let x = 0; x < src.w; x++) {
+        const tx = X + x
+        if (tx < 0 || tx >= this.w) continue
+        const p = src.px[y * src.w + x] ?? 0
+        if (alpha(p) === 0) continue
+        const i = ty * this.w + tx
+        const d = this.px[i] ?? 0
+        const r = (red(d) * u + red(p) * q + 0.5) | 0
+        const g = (green(d) * u + green(p) * q + 0.5) | 0
+        const b = (blue(d) * u + blue(p) * q + 0.5) | 0
+        this.px[i] = (0xff000000 | (b << 16) | (g << 8) | r) >>> 0
+      }
+    }
+  }
+
   /** Copies a block's opaque pixels with its top left at (dx, dy). */
   blit(src: PixelBlock, dx: number, dy: number): void {
     const X = Math.round(dx)

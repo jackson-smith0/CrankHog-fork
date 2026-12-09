@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { gunzipSync, strFromU8 } from 'fflate'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Ghost } from 'lucide-react'
 import type { SharedActivity } from '@core/community/activity'
 import type { RideStreams } from '@core/ride/streams'
 import type { RideSummary } from '@core/ride/types'
 import { decodeStreams } from '../../db/backup'
 import { community } from '../../community/client'
+import { startGhostRace } from '../../community/ghost'
 import { namesOf } from '../../community/riders'
 import { useCommunity } from '../../community/runtime'
 import { Button } from '../../ui/Button'
@@ -46,7 +47,15 @@ function TheirNotes({ r, name }: { r: RideSummary; name: string }) {
 /** A friend's ride, the way they see it in their History: whatever they share of it. */
 export function FriendRidePage() {
   return (
-    <TermsGate>
+    <TermsGate
+      back={
+        <Button asChild size="sm" variant="ghost" className="-ml-2">
+          <Link to="/community" search={{ tab: 'feed' }}>
+            <ArrowLeft className="size-3.5" /> Community
+          </Link>
+        </Button>
+      }
+    >
       <FriendRide />
       <SafetyDialogs />
     </TermsGate>
@@ -62,6 +71,8 @@ function FriendRide() {
   const [activity, setActivity] = useState<SharedActivity | null | undefined>(undefined)
   const [streams, setStreams] = useState<RideStreams | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
+  const [racing, setRacing] = useState(false)
+  const [raceError, setRaceError] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -101,9 +112,24 @@ function FriendRide() {
   const name = names.get(activity.userId)?.name ?? 'A friend'
   const mine = activity.userId === state.profile?.userId
   const ride = asSummary(activity)
+  const race = async () => {
+    setRacing(true)
+    setRaceError(null)
+    try {
+      await startGhostRace(activity.id, name, { rideName: activity.name, distanceM: activity.distanceM, movingS: activity.movingS })
+    } catch (e) {
+      setRaceError(e instanceof Error ? e.message : String(e))
+      setRacing(false)
+    }
+  }
   const actions = (
     <div className="flex items-center gap-1">
       {back}
+      {!mine && activity.distanceM > 0 && (
+        <Button size="sm" variant="secondary" disabled={racing} onClick={() => void race()} title={`Your next free ride or workout races ${name}’s ghost from this ride, second by second`} data-testid="race-ghost">
+          <Ghost className="size-3.5" /> Race this ride
+        </Button>
+      )}
       {!mine && (
         <SafetyMenu
           rider={{ userId: activity.userId, name }}
@@ -116,7 +142,16 @@ function FriendRide() {
   )
   return wrap(
     <>
-      <PageHeader title={activity.name} subtitle={`${name} · ${formatDateTime(activity.startedAt)} · ${formatDuration(activity.movingS)} moving`} actions={actions} />
+      <PageHeader
+        title={activity.name}
+        subtitle={`${name} · ${formatDateTime(activity.startedAt)} · ${formatDuration(activity.movingS)} moving`}
+        actions={actions}
+      />
+      {raceError && (
+        <p className="-mt-3 mb-4 text-sm text-bad" role="alert">
+          {raceError}
+        </p>
+      )}
       {!ride ? (
         <Empty title="Just the summary">{name} shares the feed card for their rides, not the whole ride.</Empty>
       ) : (
