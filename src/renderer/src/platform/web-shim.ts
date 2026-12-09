@@ -5,7 +5,7 @@
 // need the main process (Strava, AI keys, the file system) have in-browser
 // stand-ins.
 import type { EventChannel, EventMap, CrankHogBridge, GroupRideState, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
-import { AppSettingsSchema, DEFAULT_SETTINGS, mergeSettings, migrateStoredSettings, type AppSettings } from '@shared/settings'
+import { AppSettingsPatchSchema, AppSettingsSchema, DEFAULT_SETTINGS, mergeSettings, migrateStoredSettings, type AppSettings } from '@shared/settings'
 import { bugIssueUrl } from '@core/support/bug-report'
 import { demoMode } from './demo'
 import * as native from './native'
@@ -122,8 +122,12 @@ export function createWebShim(): CrankHogBridge {
     'voices.check': () => ({ ok: false, runtime: null, error: 'unsupported' }),
     'update.install': () => ({ ok: false }),
     'settings.get': () => settings,
-    'settings.patch': (patch) => {
-      settings = mergeSettings(settings, patch)
+    'settings.patch': (raw) => {
+      // held to the channel's schema first, as the Mac's main process does (src/main/ipc/register.ts): a value a patch
+      // leaves out is left out here too, rather than given its load-time fallback, and a bad patch is refused
+      const patch = AppSettingsPatchSchema.safeParse(raw)
+      if (!patch.success) throw new Error(`Invalid request for "settings.patch": ${patch.error.message}`)
+      settings = mergeSettings(settings, patch.data)
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
       } catch {
