@@ -17,7 +17,27 @@ for (let frame = 0; frame < PEDAL_FRAMES; frame++)
 const has = (s: Sprite, c: string): boolean => s.px.includes(hex(c) >>> 0)
 const count = (s: Sprite, c: Pixel): number => s.px.reduce((n, p) => n + (p === c >>> 0 ? 1 : 0), 0)
 
+/** FNV-1a over every pose's pixels, parts and box: a change anywhere in the rider's drawing changes it. */
+function digest(sprite: (pose: Pose) => Sprite): string {
+  let h = 0x811c9dc5
+  const take = (n: number) => {
+    h = Math.imul(h ^ (n >>> 0), 0x01000193) >>> 0
+  }
+  for (const pose of POSES) {
+    const s = sprite(pose)
+    for (const p of s.px) take(p)
+    for (const p of s.part) take(p)
+    for (const v of [s.box.x0, s.box.y0, s.box.x1, s.box.y1]) take(v)
+  }
+  return h.toString(16).padStart(8, '0')
+}
+
 describe('the rider in a look', () => {
+  it('without a look is still the rider the Pixel Road drew before the wardrobe, in every pose', () => {
+    // recorded from the rider before the wardrobe (main at 99906d1); the default outfit is checked against this rider below
+    expect(digest((pose) => rider(undefined, pose))).toBe('53b30597')
+  })
+
   it('in the default outfit is pixel for pixel the Pixel Road rider, in every pose', () => {
     for (const pose of POSES) {
       const [a, b] = [rider({}, pose), rider(undefined, pose)]
