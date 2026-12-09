@@ -155,13 +155,31 @@ describe('the wardrobe setting', () => {
   })
 
   it("never lets one bad value reject a patch of the rider's settings, nor reset what is there", () => {
-    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { ...DEFAULT_SETTINGS.wardrobe, secrets: ['spqr'], seen: ['jersey.hoops'] } })
-    const patch = AppSettingsPatchSchema.parse({ units: 'metric', wardrobe: { secrets: 'spqr', seen: ['jersey.hoops', 'z'.repeat(41), 'jersey.sash'] } })
+    const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { outfit, secrets: ['spqr'], seen: ['jersey.hoops'] } })
+    // a secrets list that isn't one, and seen ids this version can't hold: each left out of the patch, the rest goes in
+    const patch = AppSettingsPatchSchema.parse({ units: 'metric', wardrobe: { secrets: 'spqr', seen: ['jersey.hoops', 'z'.repeat(41)], outfit: { ...outfit, jersey: 'jersey.sash' } } })
     const next = mergeSettings(current, patch)
     expect(next.units).toBe('metric')
-    expect(next.wardrobe.secrets).toEqual(['spqr'])
-    expect(next.wardrobe.seen).toEqual(['jersey.hoops', 'jersey.sash'])
+    expect(next.wardrobe).toEqual({ outfit: { ...outfit, jersey: 'jersey.sash' }, secrets: ['spqr'], seen: ['jersey.hoops'] })
     const odd = AppSettingsPatchSchema.parse({ speedUnit: 'kmh', wardrobe: 42 })
     expect(mergeSettings(current, odd)).toEqual({ ...current, speedUnit: 'kmh' })
+  })
+
+  it('leaves a bad outfit or a list too long out of a patch, never replacing what the rider has', () => {
+    const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { outfit, secrets: ['spqr'] } })
+    const patch = AppSettingsPatchSchema.parse({
+      wardrobe: { outfit: { ...outfit, helmet: `helmet.${'x'.repeat(40)}`, jersey: 'jersey.sash' }, secrets: Array.from({ length: 9 }, (_, i) => `s${i}`) },
+    })
+    expect(patch).toEqual({ wardrobe: {} })
+    expect(mergeSettings(current, patch).wardrobe).toEqual(current.wardrobe)
+  })
+
+  it('takes one field of the wardrobe without touching the others', () => {
+    const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { outfit, secrets: ['spqr'] } })
+    const next = mergeSettings(current, AppSettingsPatchSchema.parse({ wardrobe: { seen: ['jersey.hoops'] } }))
+    expect(next.wardrobe).toEqual({ outfit, secrets: ['spqr'], seen: ['jersey.hoops'] })
   })
 })

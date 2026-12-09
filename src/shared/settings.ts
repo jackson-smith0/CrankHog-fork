@@ -218,9 +218,10 @@ const idList = (maxChars: number, max: number) =>
 /**
  * The rider's wardrobe (core/wardrobe): what they've chosen to wear, the secrets they've found, and the unlocks they've
  * already seen on the Wardrobe page (the nav badge counts the rest). What's open is worked out from their rides, never
- * stored; a choice that isn't open is worn as the default. Each field falls back on its own (`.catch`), so one value
- * this version can't hold never rejects the rider's other settings, or resets them all on load; in a patch such a
- * value is left out instead.
+ * stored; a choice that isn't open is worn as the default. On load, each field falls back on its own (`.catch`), so
+ * one value this version can't hold never resets the rider's other settings. A patch holds each field to the plain
+ * rules instead, and leaves out one that breaks them (a slot it can't hold leaves the whole outfit out, a list too
+ * long is left out whole), so a bad value never rejects the rest of the patch or replaces what's there.
  */
 export const WardrobePrefsSchema = z.object({
   outfit: z
@@ -354,8 +355,21 @@ function bare(schema: z.ZodType): { inner: z.ZodType; fallback: boolean } {
   }
 }
 
+/**
+ * A field with a fallback as a patch holds it: without the clean-up it gets on load (a list's entries dropped one by
+ * one), and an object without its fields' own fallbacks, so a value that breaks a rule is left out whole.
+ */
+function strict(schema: z.ZodType): z.ZodType {
+  if (schema instanceof z.ZodPipe && schema.in instanceof z.ZodTransform) return strict(schema.out as z.ZodType)
+  if (schema instanceof z.ZodObject) {
+    const shape = schema.shape as Record<string, z.ZodType>
+    return z.object(Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, strict(bare(v).inner)])))
+  }
+  return schema
+}
+
 /** Optional in a patch; a field with a fallback leaves a bad value out of the patch instead of resetting what's there. */
-const optional = (inner: z.ZodType, fallback: boolean): z.ZodType => (fallback ? inner.optional().catch(undefined) : inner.optional())
+const optional = (inner: z.ZodType, fallback: boolean): z.ZodType => (fallback ? strict(inner).optional().catch(undefined) : inner.optional())
 
 /**
  * A field of the patch: optional, with no default, and for a nested object
@@ -370,7 +384,9 @@ function patchField(schema: z.ZodType): z.ZodType {
       const b = bare(v)
       return [k, optional(b.inner, b.fallback)]
     })
-    return optional(z.object(Object.fromEntries(fields)), fallback)
+    // a group's fields are left out one by one; a group that isn't an object at all is left out whole
+    const group = z.object(Object.fromEntries(fields)).optional()
+    return fallback ? group.catch(undefined) : group
   }
   return optional(inner, fallback)
 }
