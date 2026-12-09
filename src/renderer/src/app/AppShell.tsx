@@ -15,6 +15,7 @@ import { useGlobalHotkeys } from './hotkeys'
 import { ToastHost } from './ToastHost'
 import { MobileTabBar, MobileTopBar } from './MobileNav'
 import { useNavItems } from './use-nav'
+import { WardrobeSync } from '../wardrobe/WardrobeSync'
 
 export function AppShell() {
   useGlobalHotkeys()
@@ -71,6 +72,7 @@ export function AppShell() {
       <ReportBugDialog />
       <WhatsNewDialog />
       <TermsPrompt />
+      <WardrobeSync />
     </div>
   )
 }

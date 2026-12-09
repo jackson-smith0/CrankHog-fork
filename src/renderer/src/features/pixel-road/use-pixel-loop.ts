@@ -54,6 +54,7 @@ import { advanceRideAlong } from '../../coach/ride-along/race'
 import { liveStore } from '../../stores/live'
 import { rideStore, riderSpeedKmh } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
+import { wardrobeStore } from '../../wardrobe/store'
 import { rideRise } from './ride-relief'
 
 const FRAME_MS = 1000 / 30
@@ -253,6 +254,8 @@ export function usePixelLoop(
           standing: view.standing[kind],
           bob: view.standing[kind] && !reduced && Math.sin(crank * 2) > 0 ? 1 : 0,
           jerseyHue: kind === 'coach' ? coachHue : undefined,
+          // the rider in their wardrobe (the sprites are cached by look, so this costs nothing per frame)
+          look: kind === 'rider' ? wardrobeStore.getState().look : undefined,
         })
       }
       // the far lane first, so you ride in front of them
