@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '1.7.3',
+    title: 'Send rides to Strava that you finished before connecting it.',
+    points: [
+      'A ride in History that never went to Strava now has Send to Strava, and shows when it is queued, sent, or needs another try.',
+      'Right after you connect Strava, CrankHog offers to send your rides from the last 30 days. Untick any you want to keep off Strava.',
+      'Simulated and imported rides are left out, and so is any ride already sent to Strava from CrankHog, here or on another Mac.',
+    ],
+  },
+  {
     version: '1.7.2',
     title: 'An FTP test for a trainer you can\'t shift, and ride views that show what you ride.',
     points: [
