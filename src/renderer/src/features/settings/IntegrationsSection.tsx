@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, ExternalLink, FolderOpen } from 'lucide-react'
+import type { RideSummary } from '@core/ride/types'
 import type { InvokeRes } from '@shared/ipc/contract'
+import { stravaBackfillRides } from '../../db/rides-repo'
 import { bridge } from '../../platform/bridge'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
 import { RideDescriptionFields } from './RideDescriptionFields'
 import { GoogleCalendarSection } from './GoogleCalendarSection'
+import { StravaBackfillDialog } from './StravaBackfillDialog'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lastActivitySync } from '../../plan/intervals-activities'
 import { stravaHint } from '../calendar/sync-text'
@@ -30,6 +33,8 @@ export function IntegrationsSection() {
   const [icuAthlete, setIcuAthlete] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Rides saved before Strava was connected, offered once it is. */
+  const [earlier, setEarlier] = useState<RideSummary[] | null>(null)
 
   const apply = ([s, i, d]: Awaited<ReturnType<typeof loadStatus>>) => {
     setStrava(s)
@@ -64,6 +69,9 @@ export function IntegrationsSection() {
     setBusy(false)
     setMsg(r.ok ? `Connected as ${r.athleteName ?? 'you'}. Rides now upload when you finish; switch Auto-upload off below if you’d rather not.` : (r.error ?? 'Connection failed'))
     await refresh()
+    if (!r.ok) return
+    const rides = await stravaBackfillRides().catch(() => [])
+    if (rides.length > 0) setEarlier(rides)
   }
 
   return (
@@ -141,6 +149,13 @@ export function IntegrationsSection() {
           <Switch checked={rideSnapshots} onChange={(v) => void patchSettings({ rideSnapshots: v })} label={rideSnapshots ? 'On' : 'Off'} />
         </Field>
         {msg && <div className="py-2 text-sm text-ink-dim">{msg}</div>}
+        <StravaBackfillDialog
+          earlier={earlier}
+          onClose={(notice) => {
+            setEarlier(null)
+            if (notice) setMsg((m) => (m ? `${m} ${notice}` : notice))
+          }}
+        />
       </Section>
 
       <Section title="Garmin Connect" description="Garmin has no public upload API for individuals, and the unofficial login libraries broke in 2026. Import the FIT file by hand: it takes 10 seconds.">
