@@ -109,6 +109,16 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
 }
 
 /**
+ * Whether `local` holds a setting that `remote` leaves out altogether, at any depth. An older CrankHog's copy does:
+ * its schema drops settings it doesn't know (the wardrobe, say) before it pushes. A value that only differs doesn't
+ * count, and neither does a setting only `remote` has (a newer CrankHog's), so two versions never push back and forth.
+ */
+export function lacksSettings(remote: unknown, local: unknown): boolean {
+  if (!isObject(local) || !isObject(remote)) return false
+  return Object.entries(local).some(([k, v]) => v !== undefined && (remote[k] === undefined || lacksSettings(remote[k], v)))
+}
+
+/**
  * The rider's settings when this device first syncs them with an account that
  * already has a copy (signing in, or into another account). Neither side's
  * "changed at" means much then: this device's choices may be older than cloud

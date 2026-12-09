@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { hashValue } from '@core/cloud/hash'
 import { recordId, type CloudRecord, type RecordPush } from '@core/cloud/records'
 import { recordsToStreams } from '@core/ride/streams'
 import type { RideRecord } from '@core/ride/recorder'
@@ -292,6 +293,53 @@ describe('cloud data sync between two devices', () => {
     await phone.sync.pass()
     await mac.sync.pass()
     expect(mac.settings.intervalsSync.activities).toBe(false)
+  })
+
+  it("puts back a setting an older CrankHog left out of the account's copy", async () => {
+    const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+    mac.settings = mergeSettings(mac.settings, { wardrobe: { outfit } })
+    await mac.sync.touchSettings(500)
+    await mac.sync.pass()
+    await phone.sync.pass()
+    // the phone runs a CrankHog from before the wardrobe: its schema drops the setting, and it pushes a change
+    const riderId = recordId('settings', 'rider')
+    const older: Record<string, unknown> = { ...(cloud.records.get(riderId)!.data as Record<string, unknown>), units: 'metric' }
+    delete older.wardrobe
+    await cloud.push([{ scope: 'data', kind: 'settings', key: 'rider', data: older, blobPath: null, deleted: false, hash: hashValue(older), changedAt: 2_000_000, deviceId: 'phone' }])
+    // the Mac takes the change, keeps its outfit, and sends the merge straight back
+    mac.clock = 1_500_000
+    expect((await mac.sync.pass()).pushed).toBe(1)
+    expect(mac.settings.units).toBe('metric')
+    expect(mac.settings.wardrobe.outfit).toEqual(outfit)
+    const account = cloud.records.get(riderId)!
+    expect(account.data).toEqual(expect.objectContaining({ units: 'metric', wardrobe: expect.objectContaining({ outfit }) }))
+    expect(account.changedAt).toBeGreaterThan(2_000_000)
+    // a new device gets the outfit, and nothing more goes either way
+    const ipad = new Device('ipad', cloud)
+    await ipad.sync.ensureAccount('ray@example.test')
+    await ipad.sync.pass()
+    expect(ipad.settings.wardrobe.outfit).toEqual(outfit)
+    expect((await mac.sync.pass()).pushed).toBe(0)
+    expect((await phone.sync.pass()).pushed).toBe(0)
+    await ipad.db.delete()
+  })
+
+  it("sends nothing back for a change that holds everything this device has, or more", async () => {
+    await mac.sync.pass()
+    await phone.sync.pass()
+    // a change from an up-to-date device
+    phone.settings = mergeSettings(phone.settings, { units: 'metric' })
+    await phone.sync.touchSettings(3_000_000)
+    expect((await phone.sync.pass()).pushed).toBe(1)
+    expect((await mac.sync.pass()).pushed).toBe(0)
+    expect(mac.settings.units).toBe('metric')
+    // a change from a newer CrankHog, with a setting this one doesn't know: taken, never pushed back without it
+    const riderId = recordId('settings', 'rider')
+    const newer = { ...(cloud.records.get(riderId)!.data as Record<string, unknown>), speedUnit: 'kmh', hologram: { on: true } }
+    await cloud.push([{ scope: 'data', kind: 'settings', key: 'rider', data: newer, blobPath: null, deleted: false, hash: hashValue(newer), changedAt: 4_000_000, deviceId: 'phone' }])
+    expect((await mac.sync.pass()).pushed).toBe(0)
+    expect(mac.settings.speedUnit).toBe('kmh')
+    expect(cloud.records.get(riderId)!.data).toEqual(expect.objectContaining({ hologram: { on: true } }))
   })
 
   it('starts over for a different account', async () => {

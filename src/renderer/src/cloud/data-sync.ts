@@ -14,7 +14,7 @@ import { planPull, planPush, stateAfterPull, maxRev, type HeldDelete, type Local
 import { INLINE_MAX_CHARS, KIND, PULL_PAGE, PUSH_BATCH, RIDER_SETTINGS_KEY, blobPathFor, dbKind, recordId, tableOfKind, type CloudRecord, type RecordPush } from '@core/cloud/records'
 import type { RideStreams } from '@core/ride/streams'
 import type { AppSettings, AppSettingsPatch } from '@shared/settings'
-import { deviceSettings, joinRiderSettings, riderSettings } from '@shared/settings-sync'
+import { deviceSettings, joinRiderSettings, lacksSettings, riderSettings } from '@shared/settings-sync'
 import { completeActivity, type CrankHogDb, type OtherActivity, type SyncStateRow } from '../db/db'
 import { decodeStreams, encodeStreams, typedReplacer, typedReviver } from '../db/backup'
 
@@ -276,8 +276,15 @@ export class DataSync {
         return 0
       }
     }
-    const st = stateAfterPull(d, hashValue(riderSettings(this.settings.get())), state.get(id))
-    if (st) await this.db.syncState.put(st)
+    const merged = riderSettings(this.settings.get())
+    const st = stateAfterPull(d, hashValue(merged), state.get(id))
+    if (st && d.action === 'put' && lacksSettings(r.data, merged)) {
+      // The account's copy lacks a setting this device kept through the merge (an older CrankHog leaves out what it
+      // doesn't know, the wardrobe say, then pushes). Recorded as the account's hash, the merge goes up on the next
+      // push, later than the account's copy so the server takes it; otherwise new devices never get that setting.
+      await this.touchSettings(Math.max(this.now(), r.changedAt + 1))
+      await this.db.syncState.put({ ...st, hash: r.hash ?? '' })
+    } else if (st) await this.db.syncState.put(st)
     return d.action === 'put' ? 1 : 0
   }
 

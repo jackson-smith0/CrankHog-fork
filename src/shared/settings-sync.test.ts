@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AppSettingsSchema, DEFAULT_SETTINGS, mergeSettings } from './settings'
-import { SETTINGS_SYNC, deviceSettings, joinRiderSettings, riderSettings } from './settings-sync'
+import { SETTINGS_SYNC, deviceSettings, joinRiderSettings, lacksSettings, riderSettings } from './settings-sync'
 
 describe('settings sync', () => {
   it('classifies every setting as rider, device or meta', () => {
@@ -85,5 +85,22 @@ describe('joining an account', () => {
     const { settings, kept } = joinRiderSettings(DEFAULT_SETTINGS, account)
     expect(kept).toBe(false)
     expect(riderSettings(mergeSettings(DEFAULT_SETTINGS, settings))).toEqual(account)
+  })
+})
+
+describe("what an account's copy lacks", () => {
+  const mine = riderSettings(DEFAULT_SETTINGS) as Record<string, unknown>
+
+  it('spots a setting an older CrankHog left out, at the top or inside a group', () => {
+    const { wardrobe: _w, ...older } = mine
+    expect(lacksSettings(older, mine)).toBe(true)
+    const { pinned: _p, ...community } = mine.community as Record<string, unknown>
+    expect(lacksSettings({ ...mine, community }, mine)).toBe(true)
+  })
+
+  it('ignores values that only differ, and settings only the account has', () => {
+    expect(lacksSettings(mine, mine)).toBe(false)
+    expect(lacksSettings({ ...mine, units: 'metric', community: { ...(mine.community as object), status: 'Out riding' } }, mine)).toBe(false)
+    expect(lacksSettings({ ...mine, hologram: { on: true } }, mine)).toBe(false)
   })
 })
