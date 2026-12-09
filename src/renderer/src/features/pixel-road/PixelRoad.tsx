@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Volume2, VolumeX } from 'lucide-react'
-import { ART_H, pixelLayout, type PixelLayout } from '@core/pixel-road'
+import { ART_H, pixelLayout, SMOKE_HOLD_MS, type PixelLayout } from '@core/pixel-road'
+import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { avatarHue } from '../../coach/avatar'
 import { useCoachPack } from '../../coach/custom'
 import { GapReadout } from '../../coach/ride-along/GapReadout'
@@ -14,7 +15,7 @@ import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { PixelBubble } from './PixelBubble'
 import { PixelHud } from './PixelHud'
 import { useBubblePlace } from './use-bubble-place'
-import { usePixelLoop, type Place } from './use-pixel-loop'
+import { clearSmoke, smokeHogAt, usePixelLoop, type Place } from './use-pixel-loop'
 
 // The Pixel Road: you, your coach and Sir Loin on an endless 16-bit road
 // through five biomes, under weather from the ride's seed and the sky your own
@@ -94,6 +95,7 @@ function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; co
   // the bubble rides over the coach's head, and a new one starts there
   const { bubbleRef, onCoachHead } = useBubblePlace(layout)
   usePixelLoop(canvas, layout, { ftpW, coachHue, reduced, onPlace, onCoachHead })
+  const { onRoadClick, reveal } = useSmoker(canvas, layout)
 
   return (
     <div ref={wrap} className="relative overflow-hidden rounded-b-2xl" style={{ height: layout ? layout.cssH : 216 }}>
@@ -110,11 +112,47 @@ function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; co
             role="img"
             aria-label="You, your coach and Sir Loin riding through a pixel-art world"
             data-testid="pixel-road"
+            onClick={onRoadClick}
+            // quick clicks would select the page's text
+            onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
           />
           <PixelHud layout={layout} place={place} />
           <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />
         </>
       )}
+      {reveal}
     </div>
   )
+}
+
+/**
+ * Smoking a hog on a billboard (`@core/pixel-road/smoker`), and the pulled pork when a board is full of smoke. The
+ * loop only lets it happen where the joke boards are, so never in the iPhone build.
+ */
+function useSmoker(canvas: RefObject<HTMLCanvasElement | null>, layout: PixelLayout | null) {
+  // from the click that fills a board until the pulled pork is closed, so it can't go off twice
+  const going = useRef(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const closed = useCallback(() => {
+    going.current = false
+    clearSmoke()
+  }, [])
+  const { show, reveal } = usePulledPork(closed)
+
+  const onRoadClick = useCallback(
+    (e: MouseEvent<HTMLCanvasElement>) => {
+      const el = canvas.current
+      if (!el || !layout || going.current) return
+      const r = el.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) return
+      if (!smokeHogAt(((e.clientX - r.left) / r.width) * layout.artW, ((e.clientY - r.top) / r.height) * ART_H)) return
+      going.current = true
+      // a moment with the board full of smoke, then the curtain
+      timer.current = setTimeout(show, SMOKE_HOLD_MS)
+    },
+    [canvas, layout, show],
+  )
+
+  return { onRoadClick, reveal }
 }

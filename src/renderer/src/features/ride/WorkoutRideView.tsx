@@ -3,6 +3,7 @@ import { shownTargetW, type ErgOffDesired } from '@core/ride/plan'
 import { SLOPE_STEP } from '@core/ride/slope-step'
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronsRight, Minus, Plus, RotateCcw, TimerReset, Trophy } from 'lucide-react'
 import { WorkoutChart } from '../../charts/WorkoutChart'
+import { dialogOpen } from '../../app/hotkeys'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
 import { useRide } from '../../stores/ride'
@@ -289,12 +290,12 @@ function FinishedBanner() {
   )
 }
 
-/** Workout keys: Tab skip, B back, E extend, ↑/↓ intensity (or level/slope), M cycles mode. */
+/** Workout keys: Tab skip, B back, E extend, ↑/↓ intensity (or level/slope), M cycles mode. None while a dialog is open. */
 function useWorkoutHotkeys(mode: Mode, level: Level | null) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target
-      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey) return
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey || dialogOpen()) return
       const big = e.shiftKey
       if (e.key === 'Tab') command({ type: 'skip' })
       else if (e.key === 'b' || e.key === 'B') command({ type: 'back' })

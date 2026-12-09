@@ -5,6 +5,7 @@
 import { useEffect } from 'react'
 import { MomentPicker, HARD_WINDOW_S } from '@core/ride/moment-picker'
 import { PRIORITY } from '@core/persona'
+import { pulledPorkOnPage } from '../brand/hog/pulled-pork-on-page'
 import { coachPack } from '../coach/custom'
 import { coachTalkStore } from '../coach/talk'
 import { liveStore } from '../stores/live'
@@ -41,7 +42,8 @@ export function useRideMoments(): void {
 
     const capture = (kind: 'hard' | 'coach', caption: string, toonBanner = false) => {
       const id = rideId
-      if (busy || !id || !settingsStore.getState().rideSnapshots) return
+      // the window's picture would be of the pulled pork, or the app rippling away into it: this moment goes by
+      if (busy || !id || !settingsStore.getState().rideSnapshots || pulledPorkOnPage()) return
       busy = true
       const title = rideStore.getState().snapshot?.name ?? 'Ride'
       void composeMoment(title, caption, { toonBanner })

@@ -7,6 +7,7 @@
 // (data-snap-hide) are trimmed off when they sit along its bottom edge, or
 // painted over with the panel colour. Needs the Mac
 // app's window capture; the web build gets null.
+import { pulledPorkOnPage } from '../brand/hog/pulled-pork-on-page'
 import { bridge } from '../platform/bridge'
 
 const PAD = 24
@@ -54,8 +55,10 @@ export async function composeMoment(title: string, caption: string, o: { toonBan
   const selector = o.toonBanner ? '[data-snap], [data-snap-toon]' : '[data-snap]'
   const rects = visibleSections(selector)
   if (rects.length === 0) return null
+  if (pulledPorkOnPage()) return null
   const shot = await bridge().invoke('ride.capture', {})
-  if (!shot.image || shot.width === 0) return null
+  // and if it came up while the window was being taken, the picture is of it
+  if (!shot.image || shot.width === 0 || pulledPorkOnPage()) return null
   // the page may have scrolled while the capture was taken: measure again, and give up if it moved
   const now = visibleSections(selector)
   if (now.length !== rects.length || now.some((n, i) => Math.abs(n.rect.top - rects[i]!.rect.top) > 2)) return null

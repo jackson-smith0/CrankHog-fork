@@ -97,6 +97,32 @@ describe('ride moments: a coach line', () => {
     expect(composeMoment).not.toHaveBeenCalled()
   })
 
+  it('takes none while the pulled pork is up, or the app is rippling away into it', async () => {
+    start()
+    const root = document.createElement('div')
+    root.id = 'root'
+    document.body.append(root)
+    show('<div data-testid="pulled-pork" role="dialog"></div>')
+    const id = say('Weeks away.', 'bibi')
+    show(`<div data-snap-toon="true" data-line="${id}"></div>`)
+    act(() => vi.advanceTimersByTime(TOON_SETTLE_MS + 500))
+    await flush()
+    document.querySelector('[data-testid="pulled-pork"]')!.remove()
+    root.style.filter = 'url(#pulled-pork-app-ripple)'
+    const next = say('Hold it.', 'drill-sergeant')
+    show(`<div data-testid="pixel-bubble" data-placed="true" data-line="${next}"></div>`)
+    act(() => vi.advanceTimersByTime(BUBBLE_SETTLE_MS + 500))
+    await flush()
+    expect(composeMoment).not.toHaveBeenCalled()
+    // gone, and the next line is taken as usual
+    root.style.filter = ''
+    const last = say('And again.', 'drill-sergeant')
+    show(`<div data-testid="pixel-bubble" data-placed="true" data-line="${last}"></div>`)
+    act(() => vi.advanceTimersByTime(BUBBLE_SETTLE_MS + 500))
+    await flush()
+    expect(composeMoment).toHaveBeenCalledOnce()
+  })
+
   it('takes none with the Pixel Road folded', async () => {
     document.querySelector('[data-testid="pixel-road-panel"]')!.setAttribute('data-mode', 'minimized')
     start()

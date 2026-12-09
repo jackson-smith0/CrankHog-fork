@@ -1,11 +1,14 @@
 // One frame of the Pixel Road, drawn into a Raster from back to front: sky,
-// sun or moon, clouds, far range, mid range, tree line, the road and the
-// ground under it, the roadside, the riders, the foreground, then weather.
+// sun or moon, clouds, far range, mid range, tree line (and now and then a
+// billboard), the road and the ground under it, the roadside, the riders, the
+// foreground, then weather.
 // Pure: the same input always draws the same pixels.
+import { BOARD_H, BOARD_W, boardPicture, pipeExit, type BoardId } from './billboard-art'
+import { BOARD_LEGS, boardsInView, type BillboardContext, type BoardInView } from './billboards'
 import { BIOMES, biomeAt, weightOf, type BiomeId, type BiomeMix, type World } from './biomes'
 import { hex, mix, type Pixel } from './color'
 import { drawText, textWidth } from './font'
-import { BAND, HORIZON, LANE, MID_BASE, OBJ_BASE, ROAD_BASE } from './layout'
+import { BAND, castBox, HORIZON, LANE, MID_BASE, OBJ_BASE, ROAD_BASE, type Rect } from './layout'
 import { bayer, clamp, fbm, hash, lerp, mod, smooth, vnoise } from './noise'
 import { BRAND, paletteFor, type Palette } from './palettes'
 import type { Raster } from './raster'
@@ -44,6 +47,17 @@ export interface SceneInput {
   boards: { unitM: number; label: 'km' | 'mi' } | null
   /** The road's shape: the seed's hills when left out, the real road's on a ride with a real grade. */
   road?: RoadShape
+  /** Billboards back in the tree line, and which ones; none when left out. */
+  billboards?: BillboardContext | null
+  /** A board being smoked (`smoker.ts`): its stretch (the start board's is START_SLOT), and how full of smoke it is, 0 to 1. */
+  smoke?: { n: number; amount: number } | null
+}
+
+/** What a frame drew that a click can land on: the billboards, and the riders in front of them. */
+export interface FrameShown {
+  boards: BoardInView[]
+  /** The rectangles the riders' pixels cover, art px. */
+  cast: Rect[]
 }
 
 export interface FrameCaches {
@@ -202,6 +216,59 @@ function haybale(r: Raster, x: number, y: number, p: Palette): void {
   r.rect(x - 1, y - 5, 2, 1, p.trunk)
 }
 
+const BOARD_TRIM = hex('#3a3d44')
+const BOARD_STEEL = hex('#5d626c')
+/** How much lamplight falls on each pair of rows down a board, in eighths. */
+const BOARD_GLOW = [0.25, 0.125, 0.125] as const
+const SMOKE = hex('#d6d9de')
+const SMOKE_SHADE = hex('#aeb3bb')
+
+/** A billboard on two legs and a catwalk, its picture lit by three steady lamps after dark. */
+function billboard(r: Raster, cx: number, ground: number, id: BoardId, frame: number, p: Palette, night: boolean): void {
+  const x = Math.round(cx - BOARD_W / 2)
+  const y = ground - BOARD_LEGS - BOARD_H - 1
+  for (const lx of [x + 18, x + BOARD_W - 20]) {
+    r.rect(lx, y + BOARD_H, 3, BOARD_LEGS + 1, BOARD_STEEL)
+    r.rect(lx + 2, y + BOARD_H, 1, BOARD_LEGS + 1, p.dark)
+  }
+  r.rect(x - 3, y + BOARD_H + 2, BOARD_W + 6, 1, BOARD_STEEL)
+  r.rect(x - 3, y + BOARD_H + 3, BOARD_W + 6, 1, p.dark)
+  r.rect(x - 2, y - 2, BOARD_W + 4, BOARD_H + 4, NIGHT_PX)
+  r.rect(x - 1, y - 1, BOARD_W + 2, BOARD_H + 2, BOARD_TRIM)
+  r.blit(boardPicture(id, frame), x, y)
+  if (!night) return
+  for (const lx of [x + 14, x + BOARD_W / 2, x + BOARD_W - 14]) {
+    r.rect(lx, y - 5, 1, 3, BOARD_STEEL)
+    r.rect(lx - 2, y - 5, 5, 1, BOARD_STEEL)
+    r.rect(lx - 1, y - 4, 3, 1, LAMP)
+  }
+  // the light falls on the top of the board, fading down it
+  BOARD_GLOW.forEach((a, k) => r.blendRect(x, y + k * 2, BOARD_W, 2, LAMP, a))
+}
+
+/**
+ * A board being smoked: its pipes pour out more the more it's clicked, the smoke rolls up over the board and out
+ * above it, and the picture greys over, until a full board is nothing but smoke.
+ */
+function smokeOver(r: Raster, cx: number, ground: number, id: BoardId, amount: number, t: number): void {
+  const x = Math.round(cx - BOARD_W / 2)
+  const y = ground - BOARD_LEGS - BOARD_H - 1
+  const a = clamp(amount, 0, 1)
+  r.blendRect(x, y, BOARD_W, BOARD_H, SMOKE, Math.round(a * 6) / 8)
+  const [px, py] = pipeExit(id) ?? [BOARD_W / 3, BOARD_H - 9]
+  const puffs = Math.round(4 + a * 20)
+  for (let k = 0; k < puffs; k++) {
+    // each puff leaves the pipes, drifts back and up past the top of the board, and grows as it goes
+    const age = mod(t * 0.45 + k / puffs, 1)
+    const reach = 0.5 + a * 0.9
+    const sx = x + px - age * 24 * reach + Math.sin(k * 2.3 + t) * 3 + hash(k, 611) * 10 * a
+    const sy = y + py - age * (py + 18) * reach
+    const rad = 1.5 + age * (3 + a * 5)
+    r.disc(sx + 1, sy + 1, rad, SMOKE_SHADE)
+    r.disc(sx, sy, rad, SMOKE)
+  }
+}
+
 function distanceBoard(r: Raster, x: number, y: number, label: string, p: Palette): void {
   const w = textWidth(label) + 4
   r.rect(x - 1, y - 18, 2, 18, p.roadShade)
@@ -232,7 +299,8 @@ function skyRows(c: FrameCaches, key: string, w: number, p: Palette): Uint32Arra
   return rows
 }
 
-export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): void {
+export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShown {
+  const shown: FrameShown = { boards: [], cast: [] }
   const { world, artW: AW, animS: t, weather: wv } = s
   const road = s.road ?? hillsRoad(world)
   const AH = r.h
@@ -521,6 +589,17 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): void {
       r.rect(tx + 30, deckY - 14, 1, 4, pc.dark)
       r.rect(tx + 27, deckY - 14, 7, 1, pc.dark)
     }
+
+    // now and then a billboard, standing back among the trees
+    if (s.billboards) {
+      const frame = Math.floor(t * 4)
+      for (const b of boardsInView(world, AW, s.riderX, s.cameraM, s.night, s.billboards)) {
+        shown.boards.push(b)
+        const m = mixAtLayer(b.x + off, pL)
+        billboard(r, b.x, OBJ_BASE, b.id, frame, P(m.t < 0.5 ? m.a : m.b), nt >= 2)
+        if (s.smoke && s.smoke.n === b.n && s.smoke.amount > 0) smokeOver(r, b.x, OBJ_BASE, b.id, s.smoke.amount, t)
+      }
+    }
   }
   fog(r, fogCol, wv.fog * 0.3, OBJ_BASE - 60, OBJ_BASE)
 
@@ -669,6 +748,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): void {
       standing: k.standing,
       jerseyHue: k.jerseyHue,
     })
+    shown.cast.push(castBox(k.kind, k.x, road.height(m), sprite, k.bob ?? 0))
     const bob = k.bob ?? 0
     const X = Math.round(k.x)
     const Y = Math.round(ROAD_BASE - road.height(m) + LANE[k.kind])
@@ -710,6 +790,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): void {
   }
 
   drawWeather(r, s, road, mAt)
+  return shown
 }
 
 /** A see-through layer of fog or haze, in eighths, the way 16-bit colour maths blended. */

@@ -207,11 +207,13 @@ mean he had noticed. He has no FTP and has never been tested.
   dropped for good (he chases, and he's quicker when he's cross). The gap reads
   out over the road ahead, and he rides into the Pixel Road whenever the race
   comes back within 70 m.
-- **Cranked, on Home.** The one secret: click him on the velodrome and he laps
+- **Cranked, on Home.** The secret: click him on the velodrome and he laps
   faster, keep clicking and he winds up into a blur, and then the two wolves
   come out (`src/core/mascot/crank.ts`, `TwoWolves`). Stop and he winds back
   down. Not in the iPhone build, because the picture is a photo of a real
   person. Don't put it in What's new or the README; it's meant to be found.
+  Its sister on the Pixel Road, smoking a billboard's boar until the pulled
+  pork comes out, is never about him (see "The Pixel Road").
 
 He is **not** on the app icon. He was until 0.6.1, on the top straight; at 16 px
 he turned to mush and the track reads better on its own.
@@ -276,6 +278,30 @@ like CrankHog's instrument panel. These are its rules.
 - **No people but the cast.** The tram is empty; the city has lit windows, not
   passers-by. The coach wears a jersey in their own hue, kept clear of his rose
   and magenta (a test checks every coach), never a pixelated face.
+- **Billboards are the one place a picture of anyone else goes** (December
+  2026, Ray's idea: the hog riders, as a city screensaver hides posters in its
+  skyline). Now and then a board stands back in the tree line
+  (`billboards.ts`, pictures in `billboard-art.ts`): mostly a biker on a wild
+  boar at a gas station, in the limelight, and a few boards that are only
+  words and only turn up in their own place or time. They are original pixel
+  art, never the meme photos or anyone's sticker or shirt design, and the
+  boars are wild, so brown and black, never his rose (a test checks every
+  board). Their lamps after dark are steady; only the smoke from the pipes
+  moves, and it stops under Reduce Motion. **Smoke a hog** (Ray's call,
+  December 2026): click the boar on a hog rider's board and its pipes pour
+  more smoke, and a quick run of clicks fills the board and the pulled pork
+  meme comes out: the whole app ripples away like water and the picture comes
+  up through it (`smoker.ts`, `PulledPork`; nothing ripples under Reduce
+  Motion). It is the one pork joke in the app, so it is
+  only ever the boards' wild boars, never Sir Loin, and it only happens where
+  the joke boards are. Riders rarely have a hand free mid-ride, so there are
+  two ways in off the bike: before recording, the ride screen's road is lined
+  with hog riders' boards (one at the start, then one every 120 m, nothing
+  else), and asking its own question,
+  "pulled pork?", in the coach chat or a workout or route search plays it
+  instead (it never goes to the coach). The joke boards are left off the
+  iPhone build, and they and where they turn up stay out of What's new and
+  the README: they're meant to be found.
 - **Nothing flashes.** No lightning, no blinking lamps or antenna lights; the
   lighthouse sweeps a slow beam. Weather fades over 20 seconds and a sunset over
   four minutes.
@@ -308,7 +334,7 @@ like CrankHog's instrument panel. These are its rules.
 
 ## Imagery
 
-- **No stock photos, no illustrations of people, no generated art.** The interface is type, numbers and charts. The Pixel Road is drawn, not photographic, and has no people in it — the only figures are the coaches, the rider and the hog.
+- **No stock photos, no illustrations of people, no generated art.** The interface is type, numbers and charts. The Pixel Road is drawn, not photographic, and has no people in it — the only figures are the coaches, the rider and the hog, and the drawn bikers on its billboards.
 - **The exceptions are Sir Loin,** who is drawn, **and Bibi and The Donald:** photo heads on a cartoon bike.
   - Only public-domain or openly licensed photos, approved file by file.
   - Cut to the head, never distorted.
