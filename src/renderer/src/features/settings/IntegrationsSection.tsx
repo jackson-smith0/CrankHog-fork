@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
 import { RideDescriptionFields } from './RideDescriptionFields'
 import { GoogleCalendarSection } from './GoogleCalendarSection'
+import { ClaudeSection } from './ClaudeSection'
 import { StravaBackfillDialog } from './StravaBackfillDialog'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lastActivitySync } from '../../plan/intervals-activities'
@@ -208,6 +209,7 @@ export function IntegrationsSection() {
       </Section>
 
       {!__CRANKHOG_WEB__ && <GoogleCalendarSection />}
+      {!__CRANKHOG_WEB__ && <ClaudeSection />}
     </>
   )
 }
