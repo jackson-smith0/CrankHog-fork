@@ -5,6 +5,7 @@ import { recordId, type CloudRecord, type RecordPush } from '@core/cloud/records
 import { recordsToStreams } from '@core/ride/streams'
 import type { RideRecord } from '@core/ride/recorder'
 import { DEFAULT_SETTINGS, mergeSettings, type AppSettings, type AppSettingsPatch } from '@shared/settings'
+import { recordSettings } from '@shared/settings-sync'
 import { CrankHogDb } from '../db/db'
 import { DataSync, LOCAL_ONLY_TABLES, SYNCED_TABLES, type DataCloud } from './data-sync'
 
@@ -44,6 +45,26 @@ class FakeCloud implements DataCloud {
   }
 }
 
+type Loose = Record<string, unknown>
+
+/**
+ * Another CrankHog version: the shape of rider settings it sends, and what its schema doesn't know (`drop` takes
+ * that out of its settings, and out of any patch it's sent).
+ */
+interface Version {
+  version?: number
+  drop?: (o: Loose) => void
+}
+
+/** A version from before the wardrobe. */
+const noWardrobe = (o: Loose) => {
+  delete o.wardrobe
+}
+/** A later version that dropped a rider setting (say). */
+const noRecap = (o: Loose) => {
+  if (o.community) delete (o.community as Loose).recapSeen
+}
+
 class Device {
   db: CrankHogDb
   settings: AppSettings
@@ -52,16 +73,23 @@ class Device {
   constructor(
     readonly name: string,
     cloud: DataCloud,
+    as: Version = {},
   ) {
     this.db = new CrankHogDb(`sync-test-${name}-${Math.random()}`)
     this.settings = mergeSettings(DEFAULT_SETTINGS, { cloud: { deviceId: name } })
+    const without = <T>(o: T): T => {
+      if (!as.drop) return o
+      const c = structuredClone(o) as Loose
+      as.drop(c)
+      return c as T
+    }
     const access = {
-      get: () => this.settings,
+      get: () => without(this.settings),
       patch: async (p: AppSettingsPatch) => {
-        this.settings = mergeSettings(this.settings, p)
+        this.settings = mergeSettings(this.settings, without(p))
       },
     }
-    this.sync = new DataSync(this.db, cloud, access, () => name, () => this.clock)
+    this.sync = new DataSync(this.db, cloud, access, () => name, () => this.clock, as.version)
   }
 }
 
@@ -295,25 +323,26 @@ describe('cloud data sync between two devices', () => {
     expect(mac.settings.intervalsSync.activities).toBe(false)
   })
 
-  it("puts back a setting an older CrankHog left out of the account's copy", async () => {
-    const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+  const riderId = recordId('settings', 'rider')
+  const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+
+  it("puts back a setting a CrankHog from before the wardrobe left out of the account's copy, once", async () => {
     mac.settings = mergeSettings(mac.settings, { wardrobe: { outfit } })
     await mac.sync.touchSettings(500)
     await mac.sync.pass()
     await phone.sync.pass()
-    // the phone runs a CrankHog from before the wardrobe: its schema drops the setting, and it pushes a change
-    const riderId = recordId('settings', 'rider')
-    const older: Record<string, unknown> = { ...(cloud.records.get(riderId)!.data as Record<string, unknown>), units: 'metric' }
+    // the phone runs 1.8: its copy says no shape, its schema drops the wardrobe, and it pushes a change
+    const older: Loose = { ...recordSettings(cloud.records.get(riderId)!.data), units: 'metric' }
     delete older.wardrobe
     await cloud.push([{ scope: 'data', kind: 'settings', key: 'rider', data: older, blobPath: null, deleted: false, hash: hashValue(older), changedAt: 2_000_000, deviceId: 'phone' }])
-    // the Mac takes the change, keeps its outfit, and sends the merge straight back
-    mac.clock = 1_500_000
+    // the Mac takes the change, keeps its outfit, and sends the merge straight back, stamped just after the copy
+    mac.clock = 3_000_000
     expect((await mac.sync.pass()).pushed).toBe(1)
     expect(mac.settings.units).toBe('metric')
     expect(mac.settings.wardrobe.outfit).toEqual(outfit)
     const account = cloud.records.get(riderId)!
     expect(account.data).toEqual(expect.objectContaining({ units: 'metric', wardrobe: expect.objectContaining({ outfit }) }))
-    expect(account.changedAt).toBeGreaterThan(2_000_000)
+    expect(account.changedAt).toBe(2_000_001)
     // a new device gets the outfit, and nothing more goes either way
     const ipad = new Device('ipad', cloud)
     await ipad.sync.ensureAccount('ray@example.test')
@@ -322,6 +351,84 @@ describe('cloud data sync between two devices', () => {
     expect((await mac.sync.pass()).pushed).toBe(0)
     expect((await phone.sync.pass()).pushed).toBe(0)
     await ipad.db.delete()
+  })
+
+  it('never puts the merge back over an edit the older device made since', async () => {
+    const old = new Device('old-phone', cloud, { version: 0, drop: noWardrobe })
+    await old.sync.ensureAccount('ray@example.test')
+    mac.settings = mergeSettings(mac.settings, { wardrobe: { outfit } })
+    await mac.sync.touchSettings(500)
+    await mac.sync.pass()
+    await old.sync.pass()
+    // the older phone changes one thing and syncs, then another offline
+    old.settings = mergeSettings(old.settings, { units: 'metric' })
+    old.clock = 2_000_000
+    await old.sync.touchSettings(2_000_000)
+    await old.sync.pass()
+    old.settings = mergeSettings(old.settings, { speedUnit: 'kmh' })
+    await old.sync.touchSettings(2_500_000)
+    // the Mac, its clock past both, puts the outfit back over the first change
+    mac.clock = 3_000_000
+    expect((await mac.sync.pass()).pushed).toBe(1)
+    // the phone's later change still wins when it comes up, and the Mac puts the outfit back over that too
+    old.clock = 3_100_000
+    await old.sync.pass()
+    expect(old.settings.speedUnit).toBe('kmh')
+    expect((await mac.sync.pass()).pushed).toBe(1)
+    expect(mac.settings.speedUnit).toBe('kmh')
+    expect(cloud.records.get(riderId)!.data).toEqual(expect.objectContaining({ units: 'metric', speedUnit: 'kmh', wardrobe: expect.objectContaining({ outfit }) }))
+    // settled
+    expect((await old.sync.pass()).pushed).toBe(0)
+    expect((await mac.sync.pass()).pushed).toBe(0)
+    expect(old.settings.speedUnit).toBe('kmh')
+    await old.db.delete()
+  })
+
+  it('goes quiet between two versions that each hold a setting the other drops', async () => {
+    // a newer version dropped a rider setting and has the wardrobe; an older one has that setting and no wardrobe
+    const newer = new Device('newer', cloud, { version: 2, drop: noRecap })
+    const older = new Device('older', cloud, { version: 1, drop: noWardrobe })
+    await newer.sync.ensureAccount('ray@example.test')
+    await older.sync.ensureAccount('ray@example.test')
+    newer.settings = mergeSettings(newer.settings, { units: 'metric', wardrobe: { outfit } })
+    await newer.sync.touchSettings(1_000_000)
+    await newer.sync.pass()
+    await older.sync.pass()
+    // the older one makes a change, which goes up without the wardrobe
+    older.settings = mergeSettings(older.settings, { speedUnit: 'kmh' })
+    await older.sync.touchSettings(1_500_000)
+    expect((await older.sync.pass()).pushed).toBe(1)
+    const pushes: number[] = []
+    for (let i = 0; i < 6; i++) {
+      newer.clock += 60_000
+      older.clock += 60_000
+      pushes.push((await newer.sync.pass()).pushed, (await older.sync.pass()).pushed)
+    }
+    // the newer one puts the wardrobe back once; the older one never pushes over the newer copy
+    expect(pushes).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    expect(cloud.records.get(riderId)!.data).toEqual(expect.objectContaining({ speedUnit: 'kmh', wardrobe: expect.objectContaining({ outfit }) }))
+    expect(older.settings.speedUnit).toBe('kmh')
+    await newer.db.delete()
+    await older.db.delete()
+  })
+
+  it("never pushes back over a newer version's copy", async () => {
+    mac.settings = mergeSettings(mac.settings, { wardrobe: { outfit } })
+    await mac.sync.touchSettings(500)
+    await mac.sync.pass()
+    // a later version that moved the wardrobe off the account's copy (say) makes a change
+    const later = new Device('later', cloud, { version: 2, drop: noWardrobe })
+    await later.sync.ensureAccount('ray@example.test')
+    await later.sync.pass()
+    later.settings = mergeSettings(later.settings, { units: 'metric' })
+    await later.sync.touchSettings(2_000_000)
+    await later.sync.pass()
+    mac.clock = 3_000_000
+    expect((await mac.sync.pass()).pushed).toBe(0)
+    expect(mac.settings.units).toBe('metric')
+    expect(mac.settings.wardrobe.outfit).toEqual(outfit)
+    expect((cloud.records.get(riderId)!.data as Loose).wardrobe).toBeUndefined()
+    await later.db.delete()
   })
 
   it("sends nothing back for a change that holds everything this device has, or more", async () => {
@@ -333,8 +440,7 @@ describe('cloud data sync between two devices', () => {
     expect((await phone.sync.pass()).pushed).toBe(1)
     expect((await mac.sync.pass()).pushed).toBe(0)
     expect(mac.settings.units).toBe('metric')
-    // a change from a newer CrankHog, with a setting this one doesn't know: taken, never pushed back without it
-    const riderId = recordId('settings', 'rider')
+    // a copy with a setting this one doesn't know: taken, never pushed back without it
     const newer = { ...(cloud.records.get(riderId)!.data as Record<string, unknown>), speedUnit: 'kmh', hologram: { on: true } }
     await cloud.push([{ scope: 'data', kind: 'settings', key: 'rider', data: newer, blobPath: null, deleted: false, hash: hashValue(newer), changedAt: 4_000_000, deviceId: 'phone' }])
     expect((await mac.sync.pass()).pushed).toBe(0)
