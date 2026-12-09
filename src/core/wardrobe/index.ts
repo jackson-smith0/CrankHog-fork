@@ -6,3 +6,5 @@ export { ACCENT, GLOVES, SKIN, SLOTS, type BikeLook, type HelmetLook, type Jerse
 export { DEFAULT_OUTFIT, resolveLook, type Outfit } from './outfit'
 export type { Unlock } from './unlock'
 export { unlockLabel } from './unlock-label'
+export { inscribes, keyMatcher, ROMAN_SECRET } from './secret'
+export { computeUnlocks, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'
