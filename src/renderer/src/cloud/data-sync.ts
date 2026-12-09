@@ -291,6 +291,9 @@ export class DataSync {
       // new devices never get that setting. It's the account's copy plus what that can't hold, so nothing in it is
       // newer: stamped just after the account's copy, the server takes it, and an edit the older device made since
       // (later than that) still wins when it comes up.
+      // The limit, accepted (docs/CLOUD.md): what goes back is this device's value, which may be stale. A device that
+      // slept through a newer value from another device and wakes to an older version's copy puts its old value back.
+      // Only an older version's push sets that up, and it only takes the setting back to an earlier choice.
       await this.touchSettings(r.changedAt + 1)
       await this.db.syncState.put({ ...st, hash: r.hash ?? '' })
     } else if (st) await this.db.syncState.put(st)
