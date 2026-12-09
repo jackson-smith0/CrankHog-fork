@@ -220,9 +220,17 @@ export function rasterSprite(key: SpriteKey): Sprite {
     L([9, -20], [12, -20], K.frameFar, 1)
     L([12, -20], [12, -17], K.frameFar, 1)
   }
-  L(hip, shoulder, K.jersey, 4)
-  L([hip[0] + 1, hip[1] + 2], [shoulder[0] + 1, shoulder[1] + 2], K.jerseyShade, 1)
-  if (look) Wd.jerseyPattern(pen, look.jersey, K, hip, shoulder)
+  // the torso on a canvas of its own, so a jersey's pattern reaches only its pixels (never a frame in the same white)
+  const torso = new Canvas()
+  const T = (a: Vec, b: Vec, c: Pixel, th: number) => {
+    const A = P(a[0], a[1])
+    const B = P(b[0], b[1])
+    torso.line(A[0], A[1], B[0], B[1], c, th)
+  }
+  T(hip, shoulder, K.jersey, 4)
+  T([hip[0] + 1, hip[1] + 2], [shoulder[0] + 1, shoulder[1] + 2], K.jerseyShade, 1)
+  if (look) Wd.jerseyPattern({ ...pen, body: torso }, look.jersey, K, hip, shoulder)
+  body.paste(torso)
   leg(near, false)
   if (look) Wd.tunic(pen, look.pants, hip)
   {

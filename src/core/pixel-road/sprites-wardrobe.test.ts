@@ -1,20 +1,44 @@
 import { describe, expect, it } from 'vitest'
-import { CATALOG, DEFAULT_OUTFIT, resolveLook, type Outfit } from '../wardrobe'
+import { CATALOG, DEFAULT_OUTFIT, resolveLook, type Look, type Outfit } from '../wardrobe'
 import { hex, type Pixel } from './color'
 import { BRAND } from './palettes'
-import { PEDAL_FRAMES, SpriteCache, TILT_MAX, rasterSprite, type Sprite } from './sprites'
+import { PEDAL_FRAMES, SPOKE_FRAMES, SpriteCache, TILT_MAX, rasterSprite, type Sprite } from './sprites'
 
 const look = (o: Partial<Outfit> = {}) => resolveLook({ ...DEFAULT_OUTFIT, ...o }, BRAND.stayer)
-const rider = (o?: Partial<Outfit>, pose: { frame?: number; tilt?: number; standing?: boolean } = {}): Sprite =>
-  rasterSprite({ kind: 'rider', frame: pose.frame ?? 2, spoke: 0, tilt: pose.tilt ?? 0, standing: pose.standing ?? false, look: o ? look(o) : undefined })
+type Pose = { frame?: number; spoke?: number; tilt?: number; standing?: boolean }
+const dressed = (l: Look | undefined, pose: Pose = {}): Sprite =>
+  rasterSprite({ kind: 'rider', frame: pose.frame ?? 2, spoke: pose.spoke ?? 0, tilt: pose.tilt ?? 0, standing: pose.standing ?? false, look: l })
+const rider = (o?: Partial<Outfit>, pose: Pose = {}): Sprite => dressed(o ? look(o) : undefined, pose)
+/** Every pose the road draws: each pedal and spoke frame, every tilt, seated and standing. */
+const POSES: Pose[] = []
+for (let frame = 0; frame < PEDAL_FRAMES; frame++)
+  for (let spoke = 0; spoke < SPOKE_FRAMES; spoke++)
+    for (let tilt = -TILT_MAX; tilt <= TILT_MAX; tilt++) for (const standing of [false, true]) POSES.push({ frame, spoke, tilt, standing })
 const has = (s: Sprite, c: string): boolean => s.px.includes(hex(c) >>> 0)
 const count = (s: Sprite, c: Pixel): number => s.px.reduce((n, p) => n + (p === c >>> 0 ? 1 : 0), 0)
 
 describe('the rider in a look', () => {
   it('in the default outfit is pixel for pixel the Pixel Road rider, in every pose', () => {
-    for (let frame = 0; frame < PEDAL_FRAMES; frame++)
-      for (const tilt of [-TILT_MAX, 0, TILT_MAX])
-        for (const standing of [false, true]) expect(rider({}, { frame, tilt, standing }).px.join()).toBe(rider(undefined, { frame, tilt, standing }).px.join())
+    for (const pose of POSES) {
+      const [a, b] = [rider({}, pose), rider(undefined, pose)]
+      const at = JSON.stringify(pose)
+      expect(a.px.join(), at).toBe(b.px.join())
+      expect(a.part.join(), at).toBe(b.part.join())
+      expect(a.box, at).toEqual(b.box)
+    }
+  })
+
+  it("puts a jersey's pattern on the jersey only, never on a frame of the same white", () => {
+    // the Track bike is the Track lines and Sash jerseys' white: the same bike in a colour of its own shows where its frame is
+    const own = '#010203'
+    for (const jersey of ['jersey.lanes', 'jersey.sash']) {
+      const white = look({ jersey, bike: 'bike.track' })
+      const marked: Look = { ...white, bike: { ...white.bike, colour: own } }
+      for (const pose of POSES) {
+        const [a, b] = [dressed(white, pose), dressed(marked, pose)]
+        for (let i = 0; i < b.px.length; i++) if (b.px[i] === hex(own) >>> 0) expect(a.px[i], `${jersey} ${JSON.stringify(pose)} at ${i}`).toBe(hex(white.bike.colour) >>> 0)
+      }
+    }
   })
 
   it('draws every item differently from the default', () => {

@@ -94,6 +94,14 @@ export class Canvas {
       this.rect(X - w, Y + dy, 2 * w + 1, 1, c, part)
     }
   }
+  /** Lays `src`'s opaque pixels, and their parts, over this one's. */
+  paste(src: Canvas): void {
+    for (let i = 0; i < src.px.length; i++) {
+      if (!alpha(src.px[i] ?? 0)) continue
+      this.px[i] = src.px[i]!
+      this.part[i] = src.part[i]!
+    }
+  }
   /** Rings every opaque pixel in the outline colour, on its four sides. */
   outline(c: Pixel): void {
     const src = this.px.slice()

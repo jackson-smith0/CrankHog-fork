@@ -32,9 +32,16 @@ const ROMAN_RED = '#a8212b'
 
 const lerp = (a: Vec, b: Vec, t: number): Vec => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 
-/** A key for the sprite cache: two looks that draw alike share sprites. */
+const keys = new WeakMap<Look, string>()
+
+/** A key for the sprite cache: two looks that draw alike share sprites. Kept per look object, as the cache asks every frame. */
 export function lookKey(look: Look): string {
-  return JSON.stringify(look)
+  let key = keys.get(look)
+  if (key === undefined) {
+    key = JSON.stringify(look)
+    keys.set(look, key)
+  }
+  return key
 }
 
 /** The rider's colours in a look. */
@@ -168,7 +175,8 @@ export function cape(pen: Pen, j: JerseyLook, shoulder: Vec): void {
 
 /**
  * The jersey's pattern, over the torso's jersey pixels only (from `hip` to `shoulder`, 4 px thick): along the
- * spine from the hip and across it, negative at the back.
+ * spine from the hip and across it, negative at the back. `pen.body` holds the torso alone (and its shade line, which
+ * keeps its own colour), so nothing else in the jersey's colour, like a white frame, takes the pattern.
  */
 export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoulder: Vec): void {
   if (j.pattern === 'plain') return
