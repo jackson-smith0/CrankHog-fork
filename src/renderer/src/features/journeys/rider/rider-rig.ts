@@ -5,7 +5,7 @@ import riderUrl from './rider.glb?url'
 import type { BikeLook, Look } from '@core/wardrobe'
 import { disposeTree } from './dispose'
 import { buildArmour } from './wardrobe/armour'
-import { TUBE_SCALE, barCurve, buildChariot, buildWheel } from './wardrobe/bikes'
+import { TUBE_SCALE, barCurve, buildChariot, buildWheel, dropsGrip, hasDrops } from './wardrobe/bikes'
 import { buildHelmet } from './wardrobe/helmets'
 import { paintLook } from './wardrobe/kit-paint'
 
@@ -230,6 +230,8 @@ export class RiderRig {
   /** How much of each grip the hands are in, easing from one to the next. */
   private grip: Record<Grip, number> = { hoods: 1, drops: 0, tops: 0 }
   private bar = new THREE.Vector3()
+  /** The bike's frame, for its bars: on bullhorns (track, TT) there are no drops, so the hands stay on the hoods. */
+  private frame: BikeLook['frame'] = 'road'
   private clock = 0
   private glanceAt = GLANCE_EVERY_S[0] + Math.random() * 6
   private glanceSide = 1
@@ -475,7 +477,8 @@ export class RiderRig {
     seat.position.copy(saddle).add(new THREE.Vector3(0, -0.005, 0.025))
     add(seat, tube(htTop, bar, 0.016, black))
     add(tube(bar.clone().setX(-0.2), bar.clone().setX(0.2), 0.012, black))
-    const drops = look.frame !== 'track' && look.frame !== 'tt'
+    const drops = hasDrops(look.frame)
+    this.frame = look.frame
     for (const sx of [-1, 1]) {
       const path = new THREE.CatmullRomCurve3(barCurve(look.frame, sx, bar))
       add(new THREE.Mesh(new THREE.TubeGeometry(path, 24, 0.012, 8), black))
@@ -540,7 +543,7 @@ export class RiderRig {
   /** Where a hand goes on the bars in each grip, in the bike's frame. */
   private gripAt(sx: number, g: Grip, hood: THREE.Vector3): THREE.Vector3 {
     const b = this.bar
-    if (g === 'drops') return new THREE.Vector3(sx * 0.205, b.y - 0.115, b.z + 0.07)
+    if (g === 'drops') return dropsGrip(this.frame, sx, b) ?? hood.clone()
     if (g === 'tops') return new THREE.Vector3(sx * 0.11, b.y + 0.014, b.z + 0.005)
     return hood.clone()
   }
@@ -583,7 +586,7 @@ export class RiderRig {
     } else this.crank = (this.crank + this.crankRate * dt) % TAU
     this.stand += ((m.standing ? 1 : 0) - this.stand) * ease(2.5)
     this.effort += (Math.min(1.8, Math.max(0, m.effort)) - this.effort) * ease(1)
-    const grip: Grip = this.stand > 0.5 ? 'hoods' : m.grip
+    const grip: Grip = this.stand > 0.5 || (m.grip === 'drops' && !hasDrops(this.frame)) ? 'hoods' : m.grip
     let total = 0
     for (const g of GRIPS) total += this.grip[g] += ((g === grip ? 1 : 0) - this.grip[g]) * ease(2.2)
     for (const g of GRIPS) this.grip[g] /= total

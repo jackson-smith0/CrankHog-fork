@@ -9,6 +9,12 @@ import type { BikeLook } from '@core/wardrobe'
 /** How thick the frame's tubes are, against the road bike's. */
 export const TUBE_SCALE: Record<BikeLook['frame'], number> = { road: 1, steel: 0.7, aero: 1.45, track: 1.1, tt: 1.45, gravel: 1.1, chariot: 1.1 }
 
+/** Whether the bars have drops: the track and TT bikes have bullhorns instead. */
+export const hasDrops = (frame: BikeLook['frame']): boolean => frame !== 'track' && frame !== 'tt'
+
+/** How far the drops flare out past the hoods on each side, m (a gravel bar's). */
+const dropsFlare = (frame: BikeLook['frame']): number => (frame === 'gravel' ? 0.035 : 0)
+
 /**
  * The right or left half of the bars from the stem clamp (`bar`, at x = 0)
  * out and round, for a side `sx`; the hands rest at `hood` whatever the shape.
@@ -16,9 +22,15 @@ export const TUBE_SCALE: Record<BikeLook['frame'], number> = { road: 1, steel: 0
 export function barCurve(frame: BikeLook['frame'], sx: number, bar: THREE.Vector3): THREE.Vector3[] {
   const x = sx * 0.2
   const p = (dx: number, dy: number, dz: number) => new THREE.Vector3(x + sx * dx, bar.y + dy, bar.z + dz)
-  if (frame === 'track' || frame === 'tt') return [p(0, 0, 0), p(0, 0, 0.07), p(0, 0.02, 0.13), p(0, 0.06, 0.17)]
-  const flare = frame === 'gravel' ? 0.035 : 0
+  if (!hasDrops(frame)) return [p(0, 0, 0), p(0, 0, 0.07), p(0, 0.02, 0.13), p(0, 0.06, 0.17)]
+  const flare = dropsFlare(frame)
   return [p(0, 0, 0), p(0, 0.005, 0.07), p(flare * 0.3, -0.05, 0.115), p(flare, -0.12, 0.075), p(flare, -0.14, 0)]
+}
+
+/** Where a hand holds the drops on side `sx`, on the bend of `barCurve`'s drop; null on bullhorns, which have none. */
+export function dropsGrip(frame: BikeLook['frame'], sx: number, bar: THREE.Vector3): THREE.Vector3 | null {
+  if (!hasDrops(frame)) return null
+  return new THREE.Vector3(sx * (0.205 + dropsFlare(frame)), bar.y - 0.115, bar.z + 0.07)
 }
 
 /** A wheel at the origin: tyre, rim (deep or a disc where the look asks), spokes and hub. */
