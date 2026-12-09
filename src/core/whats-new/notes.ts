@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '1.8.0',
+    title: 'Friends get profiles, duels and crews, and Claude moves to Integrations.',
+    points: [
+      "Click a friend in Community for their profile: pixel-art medals, lifetime totals, a year of training, their power curve beside yours, and the journeys they've ridden.",
+      'Duel a friend for the week, cheer their next race, send them a workout, or race the ghost of one of their rides on your next free ride or workout.',
+      'Start a crew with its own board and a journey to ride together, or set your own challenge. Settings → Community → Your profile chooses what friends see.',
+      'Claude moved to Settings → Integrations, next to Strava, intervals.icu and Google Calendar.',
+    ],
+  },
+  {
     version: '1.7.3',
     title: 'Send rides to Strava that you finished before connecting it.',
     points: [
