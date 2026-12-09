@@ -54,6 +54,12 @@ describe('the wardrobe catalogue', () => {
     expect(CATALOG.filter((i) => i.swatch && i.slot !== 'jersey' && i.slot !== 'pants')).toEqual([])
   })
 
+  it("keeps the early colours' ids, whatever their names become", () => {
+    const ids = (s: 'jersey' | 'pants') => itemsFor(s).filter((i) => i.swatch).map((i) => i.id)
+    expect(ids('jersey')).toEqual(['red', 'blue', 'green', 'yellow', 'black', 'white', 'orange', 'purple'].map((c) => `jersey.plain-${c}`))
+    expect(ids('pants')).toEqual(['grey', 'white', 'red', 'blue', 'green', 'brown', 'olive', 'burgundy'].map((c) => `pants.plain-${c}`))
+  })
+
   it('has no pink: Sir Loin is the only pink thing on the road', () => {
     for (const i of CATALOG) {
       for (const c of hexes(i.look)) {

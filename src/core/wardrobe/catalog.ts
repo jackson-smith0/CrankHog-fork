@@ -79,9 +79,9 @@ const bikes: WardrobeItem<'bike'>[] = [
 
 const swatches = <S extends 'jersey' | 'pants'>(slot: S): WardrobeItem<S>[] =>
   EARLY_COLOURS.map(({ unlock, ...c }) => {
-    const [name, colour] = c[slot]
+    const { id, name, colour } = c[slot]
     const look = (slot === 'jersey' ? { pattern: 'plain', base: colour, trim: [] } : { pattern: 'bibs', base: colour, trim: colour, socks: '#f1f1ee' }) as LookOf<S>
-    return { ...item(slot, `plain-${name.toLowerCase()}`, name, look, unlock), swatch: true as const }
+    return { id, slot, name, look, unlock, swatch: true as const }
   })
 
 export const CATALOG: readonly AnyItem[] = [...helmets, ...jerseys, ...swatches('jersey'), ...pants, ...swatches('pants'), ...bikes]
