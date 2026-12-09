@@ -59,7 +59,7 @@ Unlock rules are shown on each card in the study so they can be judged alongside
 Branch `claude/elegant-meitner-cgalwi`. First commit: this design as `docs/superpowers/specs/2026-12-05-rider-wardrobe-design.md`.
 
 1. **`src/core/wardrobe/` (pure, tests beside each file)**
-   - `look.ts`: `Look` types. Helmet `{ shape: 'road'|'aero'|'leather'|'visor'|'galea', shell, trim, crest? }`; jersey `{ pattern: 'plain'|'band'|'hoops'|'sash'|'dots'|'lanes'|'lorica', base, trim[] }`; pants `{ pattern: 'bibs'|'panel'|'tights'|'knickers'|'warmers'|'greaves', base, trim }`; bike `{ frame: 'road'|'steel'|'aero'|'track'|'tt'|'gravel'|'chariot', colour, wheels: 'spoked'|'deep'|'disc' }`.
+   - `look.ts`: `Look` types. Helmet `{ shape: 'road'|'aero'|'leather'|'visor'|'crested', shell, trim, crest? }`; jersey `{ pattern: 'plain'|'band'|'hoops'|'sash'|'dots'|'lanes'|'cuirass', base, trim[] }`; pants `{ pattern: 'bibs'|'panel'|'tights'|'knickers'|'warmers'|'greaves', base, trim }`; bike `{ frame: 'road'|'steel'|'aero'|'track'|'tt'|'gravel'|'chariot', colour, wheels: 'spoked'|'deep'|'disc' }`.
    - `catalog.ts`: the items above (`id`, `slot`, `name`, `look`, `unlock` as a tagged rule: `free | lifetime-time | lifetime-distance | achievement | month-goal | solo | secret`). The rule is data only in this phase.
    - `outfit.ts`: `DEFAULT_OUTFIT`, `resolveLook(outfit, accent)`; the plain jersey takes the theme accent as today.
    - Plain jersey and plain bibs colourways are items generated from one colour table (`colours.ts`), each with its early rule.
@@ -84,7 +84,7 @@ Not in this phase: settings, the wardrobe picker, unlock evaluation, SPQR, cloud
 - `settings.wardrobe = { outfit: { helmet, jersey, pants, bike }, secrets: string[] }`, classified `rider` in `src/shared/settings-sync.ts` so it follows the rider to every device.
 - `src/core/wardrobe/unlocks.ts`: pure; lifetime moving time and distance from real rides only, achievements from `computeAchievements`, month goals from the `CHALLENGES` targets over the rider's own rides (so it works signed out and in builds without cloud), solo rules from `RideSummary` and journeys. Equipped items that are locked or unknown fall back to the default.
 - `src/core/wardrobe/secret.ts`: S-P-Q-R key matcher on the wardrobe page. iPhone has no hardware keyboard, so the same word typed into a hidden "inscribe" field (long-press the rider preview) works there. Roman items stay unlisted until found.
-- Wardrobe page (likely under the athlete profile), wired into `RideAlong.tsx` and `TileMap.tsx` `kits()`. BRAND.md: the second secret, and the ride-along kit rules. e2e spec.
+- The Wardrobe page, its own item in the sidebar after Coach (under More on the iPhone), wired into `RideAlong.tsx` and `TileMap.tsx` `kits()`. BRAND.md: the secret, and the ride-along kit rules. e2e spec.
 
 ## Verification for this phase
 - `npm run check` green (tsc, eslint boundaries keep `src/core/wardrobe` pure, vitest).

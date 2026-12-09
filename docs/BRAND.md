@@ -207,7 +207,7 @@ mean he had noticed. He has no FTP and has never been tested.
   dropped for good (he chases, and he's quicker when he's cross). The gap reads
   out over the road ahead, and he rides into the Pixel Road whenever the race
   comes back within 70 m.
-- **Cranked, on Home.** His secret (the Wardrobe has the other): click him on the velodrome and he laps
+- **Cranked, on Home.** His secret: click him on the velodrome and he laps
   faster, keep clicking and he winds up into a blur, and then the two wolves
   come out (`src/core/mascot/crank.ts`, `TwoWolves`). Stop and he winds back
   down. Not in the iPhone build, because the picture is a photo of a real
@@ -354,11 +354,11 @@ in 3D (`rider/wardrobe/`).
   simulated rides never count. A locked tile says how to earn it, and how far
   along the rider is, in their units. The ride that opens something says so on
   its saved card, and the nav counts what the rider hasn't looked at.
-- **The second secret.** Type SPQR on the Wardrobe page (or, on the iPhone, long
-  press the rider and inscribe it) and the Roman set comes out: a full-face
-  crested helm, a bronze cuirass and cape, a red skirt over bronze greaves, and
-  a road bike in disguise as a war chariot. It isn't listed until it's found.
-  Like Crank, keep it out of What's new and the README.
+- **A secret in the wardrobe.** Type SPQR on the Wardrobe page (or, on the
+  iPhone, long press the rider and inscribe it) and the Roman set comes out: a
+  full-face crested helm, a bronze cuirass and cape, a red skirt over bronze
+  greaves, and a road bike in disguise as a war chariot. It isn't listed until
+  it's found. Like Crank, keep it out of What's new and the README.
 
 ## The trophy case
 

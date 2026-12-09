@@ -15,7 +15,7 @@
 - Named exports only; small modules; tests beside the code.
 - Free defaults reproduce today's rider: helmet `#f3f3f0` with an accent stripe, accent jersey, `#17191e` shorts, `#1e2128` frame.
 - No pink kit colours. No national flags, no UCI rainbow bands.
-- Exactly one Roman (`secret`) item per slot: `helmet.galea`, `jersey.lorica`, `pants.greaves`, `bike.chariot`.
+- Exactly one Roman (`secret`) item per slot: `helmet.crested`, `jersey.cuirass`, `pants.greaves`, `bike.chariot`.
 - `Cyclist` and `RiderRig.create(kit)` without a look render as before (coach, Sir Loin).
 - The lab page is listed in no build (`electron.vite.config.ts`, `vite.web.config.ts` inputs stay unchanged).
 - Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and the session line.
@@ -37,8 +37,8 @@
 
 **Interfaces (produces):**
 - `type Slot = 'helmet' | 'jersey' | 'pants' | 'bike'`, `SLOTS: readonly Slot[]`
-- `HelmetLook { shape: 'road'|'aero'|'leather'|'visor'|'galea'; shell; trim; crest?; dots? }`
-- `JerseyLook { pattern: 'plain'|'band'|'hoops'|'sash'|'dots'|'lanes'|'lorica'; base; trim: readonly string[] }`
+- `HelmetLook { shape: 'road'|'aero'|'leather'|'visor'|'crested'; shell; trim; crest?; dots? }`
+- `JerseyLook { pattern: 'plain'|'band'|'hoops'|'sash'|'dots'|'lanes'|'cuirass'; base; trim: readonly string[] }`
 - `PantsLook { pattern: 'bibs'|'panel'|'tights'|'knickers'|'warmers'|'greaves'; base; trim; socks }`
 - `BikeLook { frame: 'road'|'steel'|'aero'|'track'|'tt'|'gravel'|'chariot'; colour; trim; wheels: 'spoked'|'deep'|'disc'; spokes? }`
 - `Look { helmet; jersey; pants; bike }`; colours are hex strings, or `ACCENT = 'accent'`, swapped for the theme accent by `resolveLook`.
