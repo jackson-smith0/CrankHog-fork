@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, Play } from 'lucide-react'
 import { previewLine } from '@core/coach'
@@ -10,6 +10,7 @@ import { HOG, TRACK_QUIPS, hogLine } from '@core/mascot/hog'
 import type { RideSummary } from '@core/ride/types'
 import type { Workout } from '@core/workout/model'
 import { HogHead } from '../../brand/hog/HogHead'
+import { onDemand } from '../../brand/hog/on-demand'
 import { CoachHead, RiderHead } from '../../coach/heads'
 import { riderInitials, useRider } from '../../db/rider'
 import { useCoachPack } from '../../coach/custom'
@@ -23,7 +24,7 @@ import { PlannedWorkoutDialog } from '../plan/PlannedWorkoutDialog'
 import { Velodrome } from './Velodrome'
 
 // Only fetched when someone cranks him all the way.
-const TwoWolves = lazy(() => import('../../brand/hog/TwoWolves').then((m) => ({ default: m.TwoWolves })))
+const TwoWolves = onDemand(() => import('../../brand/hog/TwoWolves').then((m) => m.TwoWolves))
 
 /**
  * The top of Home: the velodrome with this week's rides lapping it, a

@@ -5,11 +5,13 @@ import { CONTEXT_BUDGET } from '@core/ai/athlete-context'
 import { CARD_NUDGE, claimsCard, NO_CARD_NOTE } from '@core/ai/card-claims'
 import type { AiMessage } from '@core/ai/types'
 import { PROFESSIONAL } from '@core/persona'
+import { asksForPulledPork } from '@core/pixel-road'
 import { coachContext, coachVoiceNow, streamAi, type StreamHandle } from '../../ai/client'
 import { trimChat, type ChatMessage } from '../../ai/chat-history'
 import { cardNote, cardsFor, cardsInWords, clearCards, loadCards, type ChatCard } from '../../ai/coach-cards'
 import { clearDrafts, draftForCoach, loadDrafts } from '../../ai/coach-plan'
 import { handoffMessage, takeHandoff, type ChatHandoff } from '../../ai/handoff'
+import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { PersonaAvatar } from '../../coach/PersonaAvatar'
 import { db } from '../../db/db'
 import { useCoachPack } from '../../coach/custom'
@@ -73,6 +75,7 @@ function forAi(history: readonly ChatMessage[], data: string): AiMessage[] {
 export function CoachChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
+  const pork = usePulledPork()
   const [running, setRunning] = useState<StreamHandle | null>(null)
   /** Asking the coach for the call its reply described but didn't make. */
   const [fixing, setFixing] = useState(false)
@@ -181,6 +184,8 @@ export function CoachChatPage() {
   const send = (text: string) => {
     if (!text.trim() || busy.current) return
     setDraft('')
+    // asked its own question, the pulled pork answers, and it never goes to the coach
+    if (pork.allowed && asksForPulledPork(text, 'chat')) return pork.show()
     void ask(messages, { role: 'user', content: text.trim() })
   }
 
@@ -286,6 +291,7 @@ export function CoachChatPage() {
           </Button>
         )}
       </form>
+      {pork.reveal}
     </div>
   )
 }

@@ -4,7 +4,9 @@ import type { JourneyCourse } from '@core/journeys/course'
 import { gridLines, mapFrame, mapWindow, niceStepM, pointsBetween, type MapFrame, type MapZoom } from '@core/journeys/map'
 import { sampleAt } from '@core/routes/lookup'
 import type { JourneyTick } from '@core/journeys/types'
+import { shownGrade } from '@core/journeys/shown-grade'
 import { distanceUnit, formatElevation, formatLongDistance, formatSpan, scaleSteps } from '@core/units'
+import { useLive } from '../../stores/live'
 import { useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -51,6 +53,8 @@ export function JourneyMap({ view = 'map', switcher = null, onExpand }: { view?:
 function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: JourneyCourse; tick: JourneyTick; view: 'map' | '3d'; switcher: ReactNode; onExpand?: () => void }) {
   const [zoom, setZoom] = useState<MapZoom>('today')
   const units = useSettings((s) => s.units)
+  // the grade the rider feels: the trainer's slope when it's on one, not the road the dot is on
+  const grade = shownGrade(tick, useLive((f) => f.trainer.rawGradePct)).gradePct
   // the 3D view's name tags show while the mouse moves, as the full-window view's controls do
   const idle = useIdle(3_000)
   const realMap = useSettings((s) => s.journeys.realMap)
@@ -111,7 +115,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
           </span>
         )}
         <span className="tabular">
-          {tick.gradePct !== 0 && `${tick.gradePct > 0 ? '+' : ''}${tick.gradePct.toFixed(1)} % · `}
+          {grade !== null && grade !== 0 && `${grade > 0 ? '+' : ''}${grade.toFixed(1)} % · `}
           {formatElevation(tick.ele, units)}
         </span>
       </div>

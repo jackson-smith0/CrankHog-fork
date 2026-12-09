@@ -1,73 +1,20 @@
-import { StrictMode, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CATALOG, DEFAULT_OUTFIT, itemById, resolveLook, unlockLabel, type Outfit, type Slot, type WardrobeItem } from '@core/wardrobe'
 import '../../../styles.css'
-import { Cyclist } from '../../../coach/ride-along/Cyclist'
-import { RiderHead } from '../../../coach/heads'
 import { renderStills, type Still } from './wardrobe-stills'
 
 // The wardrobe lab (wardrobe-lab.html, dev only): every item in the wardrobe
 // on the default rider, in 2D on both themes and in 3D from two sides, with
 // its draft unlock rule. `?only=<slot>` shows one section.
 
-const THEMES = {
-  night: { bg: '#111d36', road: '#293a54', vars: {} },
-  day: {
-    bg: '#ebf1f7',
-    road: '#e3eaf2',
-    vars: {
-      '--color-ink': '#13213c',
-      '--color-ink-dim': '#44536c',
-      '--color-ink-faint': '#5a6a80',
-      '--color-accent': '#1e59cd',
-      '--color-panel-2': '#f2f6fb',
-      '--color-panel-3': '#e3eaf2',
-    },
-  },
-} as const
-type Theme = keyof typeof THEMES
+type Theme = 'night' | 'day'
 const ACCENT: Record<Theme, string> = { night: '#77c3ff', day: '#1e59cd' }
 
-const still = () => 0
 
-/** A stand-in rider photo: a plain cartoon face, so the helmet can be seen over a photo. */
-function photoStandIn(): string {
-  const c = document.createElement('canvas')
-  c.width = c.height = 160
-  const g = c.getContext('2d')!
-  g.fillStyle = '#7d9cc0'
-  g.fillRect(0, 0, 160, 160)
-  g.fillStyle = '#d6a483'
-  g.beginPath()
-  g.ellipse(84, 88, 50, 60, 0, 0, Math.PI * 2)
-  g.fill()
-  g.fillStyle = '#4a3020'
-  g.beginPath()
-  g.ellipse(80, 40, 56, 30, 0, 0, Math.PI * 2)
-  g.fill()
-  g.fillStyle = '#1b1d22'
-  for (const x of [68, 108]) {
-    g.beginPath()
-    g.arc(x, 84, 6, 0, Math.PI * 2)
-    g.fill()
-  }
-  g.strokeStyle = '#8a4a3a'
-  g.lineWidth = 5
-  g.beginPath()
-  g.arc(90, 112, 16, 0.2, Math.PI - 0.2)
-  g.stroke()
-  return c.toDataURL('image/jpeg', 0.9)
-}
-const PHOTO = photoStandIn()
-
-function Rider2D({ outfit, theme, height, photo = false }: { outfit: Partial<Outfit>; theme: Theme; height: number; photo?: boolean }) {
-  const t = THEMES[theme]
-  const look = resolveLook(outfit, ACCENT[theme])
-  return (
-    <div style={{ ...(t.vars as CSSProperties), background: `linear-gradient(${t.bg} 78%, ${t.road} 78%)`, padding: '6px 10px 0', borderRadius: 6 }}>
-      <Cyclist jersey="var(--color-accent)" cadence={still} height={height} label="rider" look={look} head={<RiderHead photo={photo ? PHOTO : null} initials="JS" bare />} />
-    </div>
-  )
+/** The 2D rider: on Ray's main that's the Pixel Road sprite, which the wardrobe is being ported to. */
+function Rider2D(_: { outfit: Partial<Outfit>; theme: Theme; height: number; photo?: boolean }) {
+  return null
 }
 
 function Img({ src, w }: { src: string | undefined; w: number }) {

@@ -1,6 +1,6 @@
 // Sir Loin, doing whichever stunt the road has asked for.
 //
-// The ones on a bike reuse the ride-along Cyclist with his head on it, under a
+// The ones on a bike reuse the little Cyclist with his head on it, under a
 // transform: a wheelie is the whole bike rotated about the rear hub, a tuck is
 // a lean and a squash. That keeps one bike in the codebase instead of six.
 //
@@ -9,7 +9,7 @@
 // prop each — detail past that is wasted at 50 px.
 
 import { STUNTS, type HogStunt } from '@core/mascot/stunts'
-import { Cyclist } from '../../coach/ride-along/Cyclist'
+import { Cyclist } from './Cyclist'
 import { cn } from '../../ui/cn'
 import { HogHead } from './HogHead'
 

@@ -48,6 +48,9 @@ describe('JourneyLayer', () => {
     const last = ride(plan({ scenery: true, gps: true, startM: 15_000 }), 0, 60, 200).at(-1)!
     expect(last.journey!.positionM).toBeGreaterThan(15_100)
     expect(last.journey!.gradePct).toBeGreaterThan(4)
+    // and says so, so the screen doesn't show its climb as the ride's (shownGrade)
+    expect(last.journey).toMatchObject({ scenery: true, terrain: 'real' })
+    expect(ride(plan({ startM: 15_000 }), 0, 4, 200).at(-1)!.journey).toMatchObject({ scenery: false, terrain: 'real' })
     expect(last.lat).toBeUndefined()
     expect(last.lon).toBeUndefined()
     expect(last.altitude).toBeUndefined()

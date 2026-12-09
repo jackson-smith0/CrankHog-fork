@@ -18,6 +18,53 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '1.8.0',
+    title: 'Friends get profiles, duels and crews, and Claude moves to Integrations.',
+    points: [
+      "Click a friend in Community for their profile: pixel-art medals, lifetime totals, a year of training, their power curve beside yours, and the journeys they've ridden.",
+      'Duel a friend for the week, cheer their next race, send them a workout, or race the ghost of one of their rides on your next free ride or workout.',
+      'Start a crew with its own board and a journey to ride together, or set your own challenge. Settings → Community → Your profile chooses what friends see.',
+      'Claude moved to Settings → Integrations, next to Strava, intervals.icu and Google Calendar.',
+    ],
+  },
+  {
+    version: '1.7.3',
+    title: 'Send rides to Strava that you finished before connecting it.',
+    points: [
+      'A ride in History that never went to Strava now has Send to Strava, and shows when it is queued, sent, or needs another try.',
+      'Right after you connect Strava, CrankHog offers to send your rides from the last 30 days. Untick any you want to keep off Strava.',
+      'Simulated and imported rides are left out, and so is any ride already sent to Strava from CrankHog, here or on another Mac.',
+    ],
+  },
+  {
+    version: '1.7.2',
+    title: 'An FTP test for a trainer you can\'t shift, and ride views that show what you ride.',
+    points: [
+      'New: FTP Test: 20 Minutes (Slope). ERG stays off for all 40 minutes: a flat warm-up, the 20 minutes on a 3 % climb, a flat cool-down. Made for one cog, like a Zwift Cog.',
+      'In FTP test efforts with ERG off, the full-window view shows your average so far and projected FTP, not a target to hold.',
+      'On a journey, the grade shown is the one your trainer is set to. A workout or test on a slope no longer shows the climb of the road on screen.',
+      'The Pixel Road scrolls at your speed. It used to surge and nearly stop once a second.',
+    ],
+  },
+  {
+    version: '1.7.1',
+    title: 'Change a virtual slope in finer steps.',
+    points: [
+      'In Slope mode, ↑/↓ and the − / + buttons now move the slope 0.2 % at a time, and Shift 0.5 %. They were 0.5 % and 2 %.',
+      'That includes FTP test efforts with ERG off. On a trainer with one cog, like a Zwift Cog, the slope does the job of gears, and 0.2 % is roughly 10 W.',
+    ],
+  },
+  {
+    version: '1.7.0',
+    title: 'Ride the Pixel Road, see your calendar a week at a time, and keep Community friendly.',
+    points: [
+      'The 2D view is the Pixel Road: you, your coach and Sir Loin on a 16-bit road, by day or night. On routes, journeys and SIM rides it follows the real grade.',
+      'Calendar → Week shows one week with every card in full: names, time, distance and TSS, and no "+ more".',
+      "Community: report or block from the ⋯ menu by a ride, comment or rider. If you're signed in, you'll be asked once to agree to the Community terms.",
+      'With an intervals.icu key, Completed activities is now on, and turning it on brings in the last 90 days.',
+    ],
+  },
+  {
     version: '1.6.3',
     title: 'Rides go to intervals.icu on their own once your key is saved.',
     points: [

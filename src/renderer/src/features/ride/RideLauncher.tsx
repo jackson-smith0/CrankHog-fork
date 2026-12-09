@@ -1,8 +1,10 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Bike, CircleCheck, CircleDashed, ListChecks, Mountain, Play, Search, Star, Timer, type LucideIcon } from 'lucide-react'
+import { asksForPulledPork } from '@core/pixel-road'
 import { TIME_RIDE_MINUTES, TIME_RIDE_MAX, TIME_RIDE_MIN, timeRideWorkout, type TimeRideEffort } from '@core/workout/time-ride'
+import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { useFtp } from '../../db/use-athlete'
 import { listRoutes, offeredHere, type RouteEntry } from '../../routes/routes-repo'
 import { formatKm, formatMetres } from '../../routes/format'
@@ -258,10 +260,18 @@ function useFiltered<T>(items: readonly T[] | undefined, text: (t: T) => string,
 }
 
 function PickerSearch({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  // searched for its own question, the pulled pork answers (`@core/pixel-road/smoker`), and the search clears after
+  const clear = useCallback(() => onChange(''), [onChange])
+  const pork = usePulledPork(clear)
+  const search = (v: string) => {
+    onChange(v)
+    if (pork.allowed && asksForPulledPork(v, 'search')) pork.show()
+  }
   return (
     <label className="flex h-10 items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 focus-within:border-accent">
       <Search className="size-4 text-ink-faint" aria-hidden />
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label} className="no-drag h-full min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-faint focus:outline-none" />
+      <input value={value} onChange={(e) => search(e.target.value)} placeholder={label} aria-label={label} className="no-drag h-full min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-faint focus:outline-none" />
+      {pork.reveal}
     </label>
   )
 }

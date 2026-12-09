@@ -5,7 +5,7 @@ import type { z } from 'zod'
 export type AiProviderId = 'anthropic' | 'openai' | 'grok' | 'ollama'
 
 /** What the call is for; drives model choice, effort, timeout and budget. */
-export type AiPurpose = 'quip-pack' | 'live-line' | 'debrief' | 'workout' | 'session-workout' | 'chat' | 'ride-title' | 'fitness-summary' | 'training-plan' | 'plan-import' | 'plan-outline' | 'plan-weeks'
+export type AiPurpose = 'quip-pack' | 'live-line' | 'debrief' | 'workout' | 'session-workout' | 'chat' | 'ride-title' | 'fitness-summary' | 'training-plan' | 'plan-import' | 'plan-outline' | 'plan-weeks' | 'shout-out'
 
 /** A tool the model may call: what it does, and its input's schema. The coach chat's are in coach-tools.ts. */
 export interface AiTool {
@@ -71,6 +71,8 @@ export const PURPOSE_DEFAULTS: Record<AiPurpose, { timeoutMs: number; maxTokens:
   'session-workout': { timeoutMs: 120_000, maxTokens: 16_000, effort: 'medium' },
   chat: { timeoutMs: 180_000, maxTokens: 16_000, effort: 'medium' },
   'ride-title': { timeoutMs: 20_000, maxTokens: 1500, effort: 'low' },
+  // the coach's one line for friends about a best the rider set (Settings → Community)
+  'shout-out': { timeoutMs: 30_000, maxTokens: 1500, effort: 'low' },
   'fitness-summary': { timeoutMs: 90_000, maxTokens: 4000, effort: 'low' },
   // a plan's weeks of sessions, as JSON
   'training-plan': { timeoutMs: 180_000, maxTokens: 16_000, effort: 'medium', replyTokens: 8192 },

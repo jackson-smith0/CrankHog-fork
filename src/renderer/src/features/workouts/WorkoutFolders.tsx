@@ -1,6 +1,8 @@
 import { Search } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useCallback, type ReactNode } from 'react'
+import { asksForPulledPork } from '@core/pixel-road'
 import type { TrainingPlan } from '@core/workout/plan'
+import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { cn } from '../../ui/cn'
 import { Input, Select } from '../../ui/form'
 import { LENGTHS, type Filter, type Length } from './folders'
@@ -78,12 +80,20 @@ export function WorkoutFilterBar({
   className?: string
   children?: ReactNode
 }) {
+  // searched for its own question, the pulled pork answers (`@core/pixel-road/smoker`), and the search clears after
+  const clear = useCallback(() => onQuery(''), [onQuery])
+  const pork = usePulledPork(clear)
+  const search = (q: string) => {
+    onQuery(q)
+    if (pork.allowed && asksForPulledPork(q, 'search')) pork.show()
+  }
   return (
     <div className={cn('mb-5 flex flex-wrap items-center gap-2', className)}>
       {children}
       <div className="relative mr-2 w-64">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
-        <Input value={query} onChange={(e) => onQuery(e.target.value)} placeholder="Search workouts" className="pl-9" aria-label="Search workouts" />
+        <Input value={query} onChange={(e) => search(e.target.value)} placeholder="Search workouts" className="pl-9" aria-label="Search workouts" />
+        {pork.reveal}
       </div>
       <Select value={length} onChange={(e) => onLength(e.target.value as Length)} aria-label="Workout length" className="w-40">
         {LENGTHS.map((l) => (

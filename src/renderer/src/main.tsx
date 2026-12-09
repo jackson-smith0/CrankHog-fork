@@ -47,7 +47,7 @@ void startAutoConnect(runtime)
 void startWhatsNew(info)
 startActivitySync()
 startGoogleMirror()
-startCommunity()
+startCommunity({ simulated: info.sim })
 // The one-time settings changes run once cloud sync is listening, so each counts as the rider's newest change and
 // goes up over the account's older copy, instead of being pulled back to it.
 void startCloudSync()

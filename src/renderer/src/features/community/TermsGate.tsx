@@ -30,11 +30,23 @@ export function TermsList() {
  * Community until the rider agrees to its terms: the terms. Riders agree as
  * they sign up, and riders already signed in are asked once when the app opens
  * (TermsPrompt), so this is for a rider who said "Not now" there, or when the
- * terms change (COMMUNITY_TERMS_VERSION).
+ * terms change (COMMUNITY_TERMS_VERSION). On a page of its own (a profile, a
+ * crew, a friend's ride), pass `back`: the terms then get the page's margins,
+ * start below the window's drag strip, and have the way back above them.
  */
-export function TermsGate({ children }: { children: ReactNode }) {
+export function TermsGate({ children, back }: { children: ReactNode; back?: ReactNode }) {
   const agreed = useSettings((s) => s.community.termsAgreed)
-  return agreedToTerms(agreed) ? <>{children}</> : <CommunityTerms />
+  if (agreedToTerms(agreed)) return <>{children}</>
+  if (back === undefined) return <CommunityTerms />
+  return (
+    // below the window's drag strip (AppShell), which would swallow the clicks
+    <div className="mx-auto max-w-5xl px-4 pb-12 pt-12 md:px-8 md:pt-14">
+      {back}
+      <div className="mt-4">
+        <CommunityTerms />
+      </div>
+    </div>
+  )
 }
 
 function CommunityTerms() {

@@ -13,6 +13,14 @@ export function isShortcut(e: KeyboardEvent): boolean {
   return !(e.target instanceof Element && e.target.closest('[role="dialog"]'))
 }
 
+/**
+ * A dialog is open, the pulled pork or the two wolves among them: a page's own keys wait until it closes, wherever
+ * focus is.
+ */
+export function dialogOpen(): boolean {
+  return document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+}
+
 /** App-wide ride shortcuts: Space pause, L lap, C mute coach. Page-specific keys live on their pages. */
 export function useGlobalHotkeys(): void {
   useEffect(() => {

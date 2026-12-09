@@ -5,7 +5,7 @@ import { hasFace } from './face-ids'
 import { CoachFace } from './faces'
 import { toonFor } from './toon/heads'
 
-// Round heads for the little SVG riders (ride-along bikes, the home
+// Round heads for the little SVG riders (Sir Loin's stunt bikes, the home
 // velodrome), all drawn round (0, 0) at radius 12.
 
 /** The coach: their photo caricature, their cartoon face, a custom coach's photo, or a monogram. */
@@ -43,8 +43,8 @@ export function CoachHead({ personaId }: { personaId: string }) {
   return <Initials text={monogram(coachPackOrNull(personaId)?.meta.name ?? '?')} {...colors} />
 }
 
-/** The rider: their photo if they added one, else their initials (or "You") under a helmet; `bare` leaves the helmet to the wardrobe. */
-export function RiderHead({ photo, initials, bare = false }: { photo: string | null; initials: string; bare?: boolean }) {
+/** The rider: their photo if they added one, else their initials (or "You") under a helmet. */
+export function RiderHead({ photo, initials }: { photo: string | null; initials: string }) {
   const clip = useId()
   if (photo) {
     return (
@@ -57,7 +57,7 @@ export function RiderHead({ photo, initials, bare = false }: { photo: string | n
       </g>
     )
   }
-  return <Initials text={initials} background="var(--color-panel-2)" color="var(--color-ink)" helmet={bare ? undefined : 'var(--color-accent)'} />
+  return <Initials text={initials} background="var(--color-panel-2)" color="var(--color-ink)" helmet="var(--color-accent)" />
 }
 
 export function Initials({ text, background, color, helmet }: { text: string; background: string; color: string; helmet?: string }) {

@@ -16,7 +16,7 @@ const ride = (id: string, extra: Record<string, unknown> = {}) => ({
 })
 const records = (n: number): RideRecord[] => Array.from({ length: n }, (_, t) => ({ t, ts: t * 1000, power: 100 + (t % 2) * 100, cadence: 90, hr: 140, speed: 9, distance: t * 9, altitude: null, grade: null, targetW: null, lrBalance: null, coreTemp: null, skinTemp: null, smo2: null, lap: 0, rr: [0.43], lat: 51.5, lon: -0.1 }))
 
-const profile: ProfilePush = { displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true }
+const profile: ProfilePush = { displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true, status: null, card: null }
 
 function fakes() {
   const published = new Map<string, ActivityPush>()
@@ -101,5 +101,26 @@ describe('publishing to the feed', () => {
     expect(f.published.has('b')).toBe(false)
     expect(f.blobs.has('community/b.json.gz')).toBe(false)
     expect(f.client.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ shareRides: false }))
+  })
+
+  it('puts the rides up even when the cloud refuses the profile card, and tries the card again next time', async () => {
+    await db().rides.put(ride('a') as never)
+    const f = fakes()
+    const card = { v: 1 } as unknown as NonNullable<ProfilePush['card']>
+    f.client.saveProfile.mockImplementation(async (p: ProfilePush) => {
+      if (p.card) throw new Error('profile card too big')
+      return { ...p, userId: 'me', friendCode: 'ABCDEFGH' }
+    })
+    expect(await run(f, DEFAULT_SHARE, { ...profile, card })).toEqual({ published: 1, removed: 0 })
+    // the second try leaves the card out, so the one already up stays
+    expect(f.client.saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({ displayName: 'Ray', card: undefined }))
+    expect(f.published.has('a')).toBe(true)
+    f.client.saveProfile.mockClear()
+    await run(f, DEFAULT_SHARE, { ...profile, card })
+    expect(f.client.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ card }))
+
+    // without a card to blame, a failure still stops the publish
+    f.client.saveProfile.mockRejectedValue(new Error('offline'))
+    await expect(run(f, DEFAULT_SHARE, { ...profile, shareRides: false })).rejects.toThrow('offline')
   })
 })

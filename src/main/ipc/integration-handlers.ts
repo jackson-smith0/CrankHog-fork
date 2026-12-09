@@ -81,7 +81,7 @@ export function registerIntegrationHandlers(deps: {
 
   handle('uploads.enqueue', (req) => {
     // Only files CrankHog itself exported may be uploaded.
-    if (!req.fitPath.startsWith(deps.exportDir())) throw new Error('Upload path is outside the CrankHog export folder')
+    if (!req.fitPath.startsWith(deps.exportDir())) throw new Error('That FIT file isn’t in the CrankHog export folder.')
     const item = outbox.enqueue(req)
     return { id: item.id, status: item.status }
   })

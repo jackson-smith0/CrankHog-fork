@@ -260,8 +260,9 @@
   100% { opacity: 0; transform: translate(6px, -14px) scale(1.15); }
 }
 
-/* And trotting the other way along the verge, because on foot he is the one
-   being overtaken. HogVerge doesn't render at all under Reduce Motion. */
+/* The other way, right to left: his roadside stunts in HogFlyby, things you
+   ride past rather than ones that pass you. Under Reduce Motion HogFlyby draws
+   no stunt at all, only his line. */
 @keyframes hog-verge {
   from {
     transform: translateX(108%);

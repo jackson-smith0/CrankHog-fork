@@ -2,6 +2,7 @@
 // columnar streams and the FIT file. Pure: the renderer persists the output.
 // A ride recorded here has its pauses closed first (close-pauses.ts), so the
 // history, the FIT and the uploads all show elapsed time equal to moving time.
+import type { RideExtras } from '../community/extras'
 import { encodeFitActivity, type FitLapSummary } from '../fit/activity'
 import { WPrimeBalance, averagePower, kilojoules, maxPower, normalizedPower, summarizeRide } from '../metrics'
 import { closePauses } from './close-pauses'
@@ -31,6 +32,8 @@ export interface FinalizeInput {
   now: number
   /** Optional per-lap labels (from workout segments). */
   lapLabels?: string[]
+  /** What only the ride could see (its journey, Sir Loin's race, bridges, climbs); left off when there's none. */
+  extras?: RideExtras
 }
 
 export interface FinalizedRide {
@@ -156,6 +159,7 @@ export function finalizeRide(input: FinalizeInput): FinalizedRide {
     workoutJson: input.workoutJson,
     recovered: input.recovered,
     ...(input.imported ? { imported: input.imported } : {}),
+    ...(input.extras ? { extras: input.extras } : {}),
     createdAt: input.now,
     updatedAt: input.now,
   }

@@ -5,6 +5,7 @@ import {
   EIGHT_MIN_TEST,
   FTP_TEST_20MIN,
   FTP_TEST_20MIN_GUIDED,
+  FTP_TEST_20MIN_SLOPE,
   FTP_TESTS,
   rampTest,
 } from './ftp-tests'
@@ -82,6 +83,34 @@ describe('FTP_TEST_20MIN', () => {
     ])
     expect(effortOf(g, '20-min test effort')[0]?.ergOff).toBe(true)
     expect(FTP_TEST_20MIN_GUIDED.segments[0]).not.toBe(FTP_TEST_20MIN.segments[0])
+  })
+})
+
+describe('FTP_TEST_20MIN_SLOPE', () => {
+  const tl = compileWorkout(FTP_TEST_20MIN_SLOPE)
+
+  it('is 40 minutes with ERG off throughout: warm-up, the 20-minute effort, cool-down', () => {
+    expect(tl.durationS).toBe(40 * 60)
+    expect(FTP_TEST_20MIN_SLOPE.ftpTest).toEqual(FTP_TEST_20MIN.ftpTest)
+    expect(validateWorkout(FTP_TEST_20MIN_SLOPE)).toEqual([])
+    expect(tl.steps.map((s) => [s.label, s.kind, s.startS, s.durationS, s.ergOff, s.flatRoad])).toEqual([
+      ['Warm-up', 'freeride', 0, 900, true, true],
+      ['20-min test effort', 'freeride', 900, 1200, true, true],
+      ['Cool-down', 'freeride', 2100, 300, true, true],
+    ])
+  })
+
+  it('talks the rider through the warm-up and keeps the 20-minute pacing cues', () => {
+    const cuesIn = (i: number) => tl.texts.filter((t) => t.stepIndex === i).map((t) => (t.atS - (tl.steps[i]?.startS ?? 0)) / 60)
+    expect(cuesIn(0)).toEqual([0, 5, 9, 10, 11, 12, 14])
+    expect(cuesIn(1)).toEqual([0, 2, 5, 10, 15, 18, 19.5])
+    expect(tl.texts.find((t) => t.stepIndex === 0 && t.atS === 840)?.message).toMatch(/3 %/)
+  })
+
+  it('takes 95 % of the 20-minute average, like the classic test', () => {
+    const effort = effortOf(tl, '20-min test effort')[0] as TimelineStep
+    const power = ride(tl, 250, (t) => (t >= effort.startS && t < effort.endS ? 250 : 140))
+    expect(computeFtpFromTest(FTP_TEST_20MIN_SLOPE, tl, power)).toMatchObject({ ftpW: 237.5, basisW: 250, valid: true })
   })
 })
 

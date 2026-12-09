@@ -42,6 +42,24 @@ describe('HUD tiles', () => {
     expect(screen.getByTestId('hud-cadence-value').textContent).toBe('—')
   })
 
+  it("show the trainer's slope as the grade on a journey, never the scenery's climb", () => {
+    const journey = { gradePct: 6.3, terrain: 'real', scenery: true }
+    const trainer = (rawGradePct: number | null) => ({ ...liveStore.getState(), trainer: { ...liveStore.getState().trainer, rawGradePct } })
+    act(() => {
+      rideStore.setState({ plan: { grade: null, journey } as never })
+      liveStore.setState(trainer(-0.7))
+    })
+    render(<HudTile def={WIDGET_BY_ID.get('grade')!} athlete={athlete} />)
+    expect(screen.getByTestId('hud-grade-value').textContent).toBe('-0.7')
+    // ERG on scenery: no grade at all
+    act(() => liveStore.setState(trainer(null)))
+    expect(screen.getByTestId('hud-grade-value').textContent).toBe('—')
+    // ERG on the journey's real terrain: its grade, which the ride rides
+    act(() => rideStore.setState({ plan: { grade: 6.3, journey: { ...journey, scenery: false } } as never }))
+    expect(screen.getByTestId('hud-grade-value').textContent).toBe('6.3')
+    act(() => rideStore.setState({ plan: null }))
+  })
+
   it('derive W/kg and % FTP from the athlete snapshot', () => {
     act(() => liveStore.setState({ ...liveStore.getState(), power3s: 300 }))
     render(

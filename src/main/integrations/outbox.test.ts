@@ -5,12 +5,12 @@ import { describe, expect, it } from 'vitest'
 import { HttpError } from './http'
 import { UploadOutbox, type OutboxItem, type Uploader } from './outbox'
 
-function setup(uploader: Uploader) {
+function setup(uploader: Uploader, readFile: (path: string) => Uint8Array = () => Uint8Array.from([1])) {
   let now = 1_000_000
   const events: OutboxItem[] = []
   const dir = mkdtempSync(join(tmpdir(), 'crankhog-outbox-'))
   const make = () =>
-    new UploadOutbox(join(dir, 'outbox.json'), { strava: uploader, intervals: uploader }, () => Uint8Array.from([1]), (i) => events.push(i), () => now)
+    new UploadOutbox(join(dir, 'outbox.json'), { strava: uploader, intervals: uploader }, readFile, (i) => events.push(i), () => now)
   return { make, events, advance: (ms: number) => (now += ms), dir }
 }
 
@@ -73,6 +73,54 @@ describe('UploadOutbox', () => {
     const box = make()
     box.enqueue(entry)
     box.enqueue(entry)
+    expect(box.list()).toHaveLength(1)
+    box.stop()
+  })
+
+  it('fails at once, saying so, when the FIT file is gone', async () => {
+    let calls = 0
+    const gone = () => {
+      throw Object.assign(new Error("ENOENT: no such file or directory, open '/tmp/ride.fit'"), { code: 'ENOENT' })
+    }
+    const { make } = setup(async () => {
+      calls++
+      return { activityId: '1' }
+    }, gone)
+    const box = make()
+    box.enqueue(entry)
+    await box.run()
+    expect(box.list()[0]).toMatchObject({ status: 'error', attempts: 1, lastError: 'The FIT file isn’t in the export folder any more (ride.fit).' })
+    expect(calls).toBe(0)
+    box.stop()
+  })
+
+  it('keeps retrying a file it could not read for another reason', async () => {
+    const busy = () => {
+      throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+    }
+    const { make } = setup(async () => ({ activityId: '1' }), busy)
+    const box = make()
+    box.enqueue(entry)
+    await box.run()
+    expect(box.list()[0]?.status).toBe('queued')
+    box.stop()
+  })
+
+  it('never sends a ride that is on Strava again, but sends one that failed', async () => {
+    let fail = true
+    const { make } = setup(async () => {
+      if (fail) throw new HttpError('bad file', 400, 'nope')
+      return { activityId: '99' }
+    })
+    const box = make()
+    box.enqueue(entry)
+    await box.run()
+    expect(box.list()[0]?.status).toBe('error')
+    fail = false
+    expect(box.enqueue({ ...entry, description: 'Sent from History' })).toMatchObject({ status: 'queued', attempts: 0, description: 'Sent from History' })
+    await new Promise((r) => setTimeout(r, 0)) // the enqueue started the upload
+    expect(box.list()).toEqual([expect.objectContaining({ status: 'done', activityId: '99' })])
+    expect(box.enqueue(entry)).toMatchObject({ status: 'done', activityId: '99' })
     expect(box.list()).toHaveLength(1)
     box.stop()
   })

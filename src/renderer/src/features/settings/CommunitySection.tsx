@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import type { BlockedRider } from '@cloud/community'
+import { hasBlockedWords } from '@core/community/filter'
 import { agreedToTerms } from '@core/community/safety'
+import { WORDS_REFUSED } from '@cloud/community'
+import type { AppSettings } from '@shared/settings'
 import type { SharePrefs } from '@core/community/share'
 import { TERMS_URL } from '@core/support/contact'
 import { community } from '../../community/client'
-import { publishNow, refreshCommunity } from '../../community/runtime'
+import { publishNow, refreshCommunity, useCommunity } from '../../community/runtime'
+import { aiReady } from '../../coach/quips'
 import { useCloud } from '../../cloud/runtime'
 import { bridge } from '../../platform/bridge'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
-import { Field, Section, Switch } from '../../ui/form'
+import { Field, Input, Section, Switch } from '../../ui/form'
 import { RiderFace } from '../community/shared'
 import { ContactEmail } from '../support/ContactEmail'
 
@@ -90,6 +95,91 @@ function SafetySection() {
   )
 }
 
+/** Saves a Community setting and puts it in front of friends; `say` hears how that went, `done` is what it says after. */
+type SaveCommunity = (patch: Partial<AppSettings['community']>, say?: (msg: string | null) => void, done?: string) => Promise<void>
+
+/** Your profile page: what's on it, your status line, your race, and the coach's shout-outs. */
+function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boolean }) {
+  const prefs = useSettings((s) => s.community)
+  const me = useCommunity((s) => s.profile?.userId ?? null)
+  const [status, setStatus] = useState(prefs.status ?? '')
+  const [statusMsg, setStatusMsg] = useState<{ text: string; bad: boolean } | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const saveProfile = (patch: Partial<AppSettings['community']>) => save(patch, setMsg, 'Your friends see your profile this way now.')
+  const [ai, setAi] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    void aiReady()
+      .then((r) => live && setAi(r))
+      .catch(() => live && setAi(false))
+    return () => {
+      live = false
+    }
+  }, [])
+  const saveStatus = async () => {
+    const v = status.trim()
+    if (v && hasBlockedWords(v)) return setStatusMsg({ text: WORDS_REFUSED, bad: true })
+    setStatusMsg(null)
+    // said beside the status line, not in Sharing with friends above
+    await save({ status: v || null }, (m) => setStatusMsg(m ? { text: m, bad: false } : null), v ? 'Your friends see your new status now.' : 'Your status line is gone for your friends too.')
+  }
+  return (
+    <Section
+      title="Your profile"
+      description={
+        <>
+          What friends see when they open your profile: your awards, lifetime totals, a year of training, your power curve, form, training levels and the journeys you’ve ridden, worked out on this device from your whole History.
+          {signedIn && me && (
+            <>
+              {' '}
+              <Link to="/community/rider/$userId" params={{ userId: me }} className="text-accent underline underline-offset-2">
+                See your profile
+              </Link>
+              .
+            </>
+          )}
+        </>
+      }
+    >
+      <Field label="Show my awards and totals" hint="Off: friends see your name, photo and status, and your rides in the feed, but not your profile card. The power curve goes only with “The whole ride” on.">
+        <Switch checked={prefs.awards} onChange={(v) => void saveProfile({ awards: v })} label={prefs.awards ? 'On' : 'Off'} />
+      </Field>
+      <Field label="My next race" hint="Your next A race (or the nearest race) from the calendar, with a countdown, on your profile. Friends can send you a cheer for it, which waits on your Home screen.">
+        <Switch checked={prefs.shareRace} disabled={!prefs.awards} onChange={(v) => void saveProfile({ shareRace: v })} label={prefs.shareRace ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Status line" hint="A few words under your name: what you’re training for, or why you’re quiet.">
+        <div className="flex max-w-md gap-2 pt-1">
+          <Input value={status} onChange={(e) => setStatus(e.target.value.slice(0, 80))} onKeyDown={(e) => e.key === 'Enter' && void saveStatus()} placeholder="Building for Leadville" aria-label="Status line" />
+          <Button size="md" variant="secondary" disabled={(prefs.status ?? '') === status.trim()} onClick={() => void saveStatus()}>
+            Save
+          </Button>
+        </div>
+        {statusMsg && (
+          <div className={statusMsg.bad ? 'pt-1 text-xs text-bad' : 'pt-1 text-xs text-ink-dim'} role={statusMsg.bad ? 'alert' : 'status'}>
+            {statusMsg.text}
+          </div>
+        )}
+      </Field>
+      <Field
+        label="Coach shout-outs"
+        hint={
+          ai === false
+            ? 'Needs AI set up in Settings → Coach. Then, when you set a best, your coach writes a line about it and friends see it on the ride.'
+            : 'When you set a best (a power best, a new FTP, an award), your coach writes a line about it, in their own voice, and friends see it on the ride.'
+        }
+      >
+        <Switch checked={prefs.shoutouts} onChange={(v) => void saveProfile({ shoutouts: v })} label={prefs.shoutouts ? 'On' : 'Off'} />
+      </Field>
+      {msg && (
+        <div className="py-2 text-sm text-ink-dim" role="status">
+          {msg}
+        </div>
+      )}
+    </Section>
+  )
+}
+
+
 /** What friends get of your rides (everything starts on), and blocking and reporting. */
 export function CommunitySection() {
   const signedIn = useCloud((s) => s.status.signedIn)
@@ -97,15 +187,15 @@ export function CommunitySection() {
   const agreed = agreedToTerms(prefs.termsAgreed)
   const [msg, setMsg] = useState<string | null>(null)
 
-  const save = async (patch: Partial<typeof prefs>) => {
+  const save: SaveCommunity = async (patch, say = setMsg, done = 'Your friends see your rides this way now.') => {
     await patchSettings({ community: { ...prefs, ...patch } })
     if (!signedIn) return
-    setMsg('Updating what your friends see…')
+    say('Updating what your friends see…')
     try {
       await publishNow()
-      setMsg('Your friends see your rides this way now.')
+      say(done)
     } catch {
-      setMsg('Saved. Your friends see the change after the next sync.')
+      say('Saved. Your friends see the change after the next sync.')
     }
   }
 
@@ -142,6 +232,7 @@ export function CommunitySection() {
           </div>
         )}
       </Section>
+      <ProfileSection save={save} signedIn={signedIn} />
       <SafetySection />
     </>
   )

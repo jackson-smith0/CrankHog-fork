@@ -205,14 +205,15 @@ mean he had noticed. He has no FTP and has never been tested.
   that wanders either side of your FTP, so the lead changes hands. He can't get
   more than 450 m clear (past that he stops and waits, visibly) and he can't be
   dropped for good (he chases, and he's quicker when he's cross). The gap reads
-  out over the road ahead, and he rides into the ride-along scene whenever the
-  race comes back within 70 m.
-- **The verge behind the ride-along,** on foot, getting overtaken (`HogVerge`).
-- **Cranked, on Home.** The one secret: click him on the velodrome and he laps
+  out over the road ahead, and he rides into the Pixel Road whenever the race
+  comes back within 70 m.
+- **Cranked, on Home.** The secret: click him on the velodrome and he laps
   faster, keep clicking and he winds up into a blur, and then the two wolves
   come out (`src/core/mascot/crank.ts`, `TwoWolves`). Stop and he winds back
   down. Not in the iPhone build, because the picture is a photo of a real
   person. Don't put it in What's new or the README; it's meant to be found.
+  Its sister on the Pixel Road, smoking a billboard's boar until the pulled
+  pork comes out, is never about him (see "The Pixel Road").
 
 He is **not** on the app icon. He was until 0.6.1, on the top straight; at 16 px
 he turned to mush and the track reads better on its own.
@@ -231,15 +232,15 @@ while he waits is the better joke.
 | `cruise`, `wheelie`, `tumble` | nothing in particular |
 
 Stunts come in two kinds. **Passing** ones put him on a bike and move him left to
-right, past you; they reuse the ride-along `Cyclist` under a transform, so a
+right, past you; they reuse the little `Cyclist` under a transform, so a
 wheelie is the whole bike rotated about its rear hub and there is still only one
 bike in the codebase. **Roadside** ones are things you ride past, so they drift
 the other way, and they're drawn in `HogRider`.
 
 **Drawing him.** `src/renderer/src/brand/hog/`: `HogHead` is a head round
 (0, 0) at radius 12, so it drops into anything that takes a head — including the
-ride-along `Cyclist`, which is how he gets a bike and pedalling legs for free.
-`HogTrot` is the four-legged version.
+stunts' `Cyclist`, which is how he gets a bike and pedalling legs for free. On
+the Pixel Road he is a sprite instead, drawn in core (see below).
 
 **Rules:**
 - **His colours are fixed in both themes,** like the logo: Hog `#e9a2ab`, its
@@ -251,39 +252,116 @@ ride-along `Cyclist`, which is how he gets a bike and pedalling legs for free.
   of.** He is an athlete who happens to be a pig. No bacon, no ham, no dinner.
   There's a test.
 - **He moves only when motion is welcome.** Reduce Motion stops the stunt
-  animations (the line still arrives, as a status message) and drops the verge
-  trot entirely.
+  animations (the line still arrives, as a status message), and the Pixel Road
+  holds him still with the rest of the scene.
 - **He never competes with a number.** The race reads out as a line of text over
   the elevation strip, not as a tile in the metrics grid. The ride screen is
   still the product.
 
-## The ride-along scene
+## The Pixel Road
 
-The one place in the app that draws a world rather than measuring one. It sits
-on every ride screen, so it has to stay quiet.
+The ride screen's 2D view, the one place in the app that draws a world rather
+than measuring one: the ride as a 16-bit side-scroller (`src/core/pixel-road/`).
+It replaced the quiet, token-drawn ride-along in December 2026. It is the one
+place the app is allowed to play, and it says so by looking like a game, not
+like CrankHog's instrument panel. These are its rules.
 
-**Depth is the whole trick.** Four layers, each drifting at its own speed off
-the same road distance: hills on the horizon, then trees, poles, a barn and a
-field of hogs, then the fence, then the road. Each layer is one wide tile
-repeated and slid with a transform, so a frame costs a handful of style writes
-however long the ride is (`Scenery.tsx`).
+- **Full colour, on purpose.** Each of the five biomes (meadow, mountains,
+  canyon, coast, city) has its own hand-picked palette of about 32 colours, by
+  day and by night, kept in `palettes.ts`. Nothing outside the scene borrows
+  them: the panel, its tabs and its type are ordinary theme tokens.
+- **Sir Loin is still the only pink thing.** No scenery colour sits in his rose
+  (a test checks every palette, by day, by night and under cloud). His pixel
+  self keeps his marks: the cap in the accent with the track's red and white
+  stripes, the flat lid, a monocle glint, a tusk up in clear air that never
+  touches the snout, and a Night outline.
+- **No people but the cast.** The tram is empty; the city has lit windows, not
+  passers-by. A friend's ghost, when you race one, is the rider's sprite in
+  colourless greys, see-through, never a face or a name in the scene. The coach wears a jersey in their own hue, kept clear of his rose
+  and magenta (a test checks every coach), never a pixelated face.
+- **Billboards are the one place a picture of anyone else goes,** besides a
+  friend's ghost, which is only the rider's own sprite in faceless grey (December
+  2026, Ray's idea: the hog riders, as a city screensaver hides posters in its
+  skyline). Now and then a board stands back in the tree line
+  (`billboards.ts`, pictures in `billboard-art.ts`): mostly a biker on a wild
+  boar at a gas station, in the limelight, and a few boards that are only
+  words and only turn up in their own place or time. They are original pixel
+  art, never the meme photos or anyone's sticker or shirt design, and the
+  boars are wild, so brown and black, never his rose (a test checks every
+  board). Their lamps after dark are steady; only the smoke from the pipes
+  moves, and it stops under Reduce Motion. **Smoke a hog** (Ray's call,
+  December 2026): click the boar on a hog rider's board and its pipes pour
+  more smoke, and a quick run of clicks fills the board and the pulled pork
+  meme comes out: the whole app ripples away like water and the picture comes
+  up through it (`smoker.ts`, `PulledPork`; nothing ripples under Reduce
+  Motion). It is the one pork joke in the app, so it is
+  only ever the boards' wild boars, never Sir Loin, and it only happens where
+  the joke boards are. Riders rarely have a hand free mid-ride, so there are
+  two ways in off the bike: before recording, the ride screen's road is lined
+  with hog riders' boards (one at the start, then one every 120 m, nothing
+  else), and asking its own question,
+  "pulled pork?", in the coach chat or a workout or route search plays it
+  instead (it never goes to the coach). The joke boards are left off the
+  iPhone build, and they and where they turn up stay out of What's new and
+  the README: they're meant to be found.
+- **Nothing flashes.** No lightning, no blinking lamps or antenna lights; the
+  lighthouse sweeps a slow beam. Weather fades over 20 seconds and a sunset over
+  four minutes.
+- **Day or night is the rider's own.** After sunset where they are (the main city
+  of their time zone), every biome is under the moon.
+- **Scenery that lies about the ride would be worse than no scenery.** On a
+  ride with a real grade (a route, a journey on real terrain, SIM mode) the
+  road is the ride's own: it follows the grade, squeezed to fit the scene,
+  and never draws a climb where the grade box says descent, or a descent on a
+  climb (`relief.ts`; a test checks a whole rolling profile). Only a ride with
+  no grade at all gets the made-up hills, which tilt and stand the riders and
+  never touch the trainer. Distance boards count the ride's real distance, in
+  the rider's units.
+- **The metrics float in boxes** in the sky, clear of the riders (a layout test
+  proves it at every size). They are solid `panel` boxes in theme tokens, like
+  the rest of the ride screen: no glass, no drop shadow. The watts box takes its
+  power zone's colour as a solid tint and an edge; the number stays in ink and
+  the zone is named beside it.
+- **The coach talks in a speech bubble** over their sprite, drawn like a
+  16-bit game's: a square `panel` box, a notched two-pixel `ink` outline and a
+  stepped tail. Workout cues, notices and safety prompts
+  stay in the cue banner, and so do a caricature coach's lines, which they say
+  there with their own talking head.
+- **Reduce Motion holds the scene still.** The camera stops where it is: the
+  road, scenery and clouds don't scroll, the distance boards go (a board
+  standing still would soon say the wrong distance), and a real grade's road
+  lies flat rather than move. The riders, the numbers, the sky, daylight and
+  weather still update, once a second. It draws nothing at all while nobody can
+  see the window.
 
-**It is drawn in theme tokens, several steps back from the ink** — `panel-3`,
-`line`, `line-strong`. Scenery never uses a brand constant, a status colour or
-a data colour: the only things in the scene allowed to be saturated are the
-riders. Sir Loin is the only pink thing on screen.
+## The trophy case
 
-**One piece of it carries a real number.** A distance board goes past every
-kilometre (or mile), counting the ride's own distance in the rider's units
-(`KmBoard.tsx`). Scenery that lies about the ride would be worse than no
-scenery.
+The medals riders earn are the Pixel Road's second exception: drawn 16-bit
+pixel art, not theme tokens (`src/core/awards/medal-art.ts`, checked by
+`medal-art.test.ts`). Each is a ribbon over a round disc with a milled rim, in
+its tier's metal, with a 12-pixel motif in the middle. The motifs are a few
+rows of ASCII each, so a change to one is easy to review.
 
-**Reduce Motion stops all of it:** the layers hold still and the distance
-boards don't appear.
+- **Their own metal palette.** Bronze, silver and gold, one blue ribbon and a
+  small set of motif inks, kept in `medal-art.ts`. Everything around a medal
+  (the card, the award's name, its tier, the progress to the next one) is
+  ordinary theme tokens.
+- **Nothing in Sir Loin's rose but Sir Loin.** No medal colour sits in his
+  rose or the coach's magenta (the same rules the Pixel Road's palettes pass).
+  His own colours, Hog, Hog Shade, Tusk and his Night outline, appear only on
+  the hog medal and on the hog tier, which is gold with his head on its
+  shoulder: heavy lids, and a tusk each side clear of the snout.
+- **Locked is grey.** An award not yet earned is a flat grey silhouette of its
+  medal. A secret one shows a question mark until it's earned.
+- **A journey's medal is its route.** The route motif draws the journey's own
+  outline, green at the start and red at the end; without one it shows a
+  winding road.
+- **Whole pixels.** The art is 24 × 28; `Medal` draws it as one crisp-edged
+  SVG, 48 px wide (2×) unless asked for another size.
 
 ## Imagery
 
-- **No stock photos, no illustrations of people, no generated art.** The interface is type, numbers and charts. The ride-along scene is drawn, not photographic, and has no people in it — the only figures are the coaches, the rider and the hog.
+- **No stock photos, no illustrations of people, no generated art.** The interface is type, numbers and charts. The Pixel Road is drawn, not photographic, and has no people in it — the only figures are the coaches, the rider and the hog, a friend's ghost when you race one (the rider's own sprite in faceless grey), and the drawn bikers on its billboards.
 - **The exceptions are Sir Loin,** who is drawn, **and Bibi and The Donald:** photo heads on a cartoon bike.
   - Only public-domain or openly licensed photos, approved file by file.
   - Cut to the head, never distorted.

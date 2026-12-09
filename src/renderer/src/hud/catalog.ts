@@ -3,7 +3,9 @@
 // own number changes.
 import type { LiveFrame } from '@shared/live'
 import type { AthleteSnapshot } from '@core/ride/types'
+import { shownGrade } from '@core/journeys/shown-grade'
 import { COGGAN_POWER, FRIEL_HR_LTHR } from '@core/metrics/zones'
+import { shownTargetW } from '@core/ride/plan'
 import { displayElevation, distanceUnit, elevationUnit, formatLongDistanceFixed, formatSpeedKmh, formatTempC, speedUnit, tempUnit, type SpeedUnitSetting, type UnitSystem } from '@core/units'
 import { riderSpeedKmh, type rideStore } from '../stores/ride'
 import { formatDuration } from '../ui/format'
@@ -72,7 +74,8 @@ const zoneName = (frac: number | null, scheme: typeof COGGAN_POWER) => {
   const z = scheme.zones.find((z) => frac >= z.lo && (z.hi === null || frac < z.hi))
   return z ? `${z.short} ${z.name}` : null
 }
-const target = (s: HudState) => s.ride.plan?.targetW ?? s.frame.trainer.targetW
+// none during an FTP-test effort with ERG off: its pacing target isn't one to hold (shownTargetW)
+const target = (s: HudState) => shownTargetW(s.ride.plan) ?? s.frame.trainer.targetW
 const kcal = (kj: number | null | undefined) => (kj === null || kj === undefined ? null : Math.round(kj)) // ~24 % efficiency makes kJ ≈ kcal
 
 /** Rough carbohydrate share of energy by intensity (estimate, labelled as such). */
@@ -136,7 +139,9 @@ export const WIDGETS: readonly WidgetDef[] = [
   } },
   { id: 'distance', label: 'Distance', group: 'Speed & distance', unit: (s) => distanceUnit(s.units), read: (s) => (s.ride.snapshot ? formatLongDistanceFixed(s.ride.snapshot.distanceM, s.units, 2) : null) },
   { id: 'grade', label: 'Grade', group: 'Speed & distance', unit: '%', read: (s) => {
-    const g = s.ride.plan?.grade ?? s.frame.trainer.rawGradePct
+    // on a journey, the trainer's slope when it's on one, never the mountain behind it
+    const j = s.ride.plan?.journey
+    const g = j ? shownGrade(j, s.frame.trainer.rawGradePct).gradePct : (s.ride.plan?.grade ?? s.frame.trainer.rawGradePct)
     return g === null || g === undefined ? null : g.toFixed(1)
   } },
   { id: 'climbed', label: 'Climbed', group: 'Speed & distance', unit: (s) => elevationUnit(s.units), read: (s) => {
