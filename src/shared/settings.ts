@@ -206,22 +206,33 @@ export const CommunityPrefsSchema = z.object({
   recapSeen: z.string().max(10).nullable().default(null),
 })
 
+/** An outfit slot: an id this version can't hold (a later version's, or a bad value) is worn as the slot's default. */
+const outfitSlot = (fallback: string) => z.string().max(40).catch(fallback)
+
+/** A list of ids: an entry this version can't hold is dropped on its own, and only the last `max` are kept (newest last). */
+const idList = (maxChars: number, max: number) =>
+  z
+    .preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.length <= maxChars).slice(-max) : v), z.array(z.string().max(maxChars)).max(max))
+    .catch([])
+
 /**
  * The rider's wardrobe (core/wardrobe): what they've chosen to wear, the secrets they've found, and the unlocks they've
  * already seen on the Wardrobe page (the nav badge counts the rest). What's open is worked out from their rides, never
- * stored; a choice that isn't open is worn as the default.
+ * stored; a choice that isn't open is worn as the default. Each field falls back on its own (`.catch`), so one value
+ * this version can't hold never rejects the rider's other settings, or resets them all on load; in a patch such a
+ * value is left out instead.
  */
 export const WardrobePrefsSchema = z.object({
   outfit: z
     .object({
-      helmet: z.string().max(40).default(DEFAULT_OUTFIT.helmet),
-      jersey: z.string().max(40).default(DEFAULT_OUTFIT.jersey),
-      pants: z.string().max(40).default(DEFAULT_OUTFIT.pants),
-      bike: z.string().max(40).default(DEFAULT_OUTFIT.bike),
+      helmet: outfitSlot(DEFAULT_OUTFIT.helmet),
+      jersey: outfitSlot(DEFAULT_OUTFIT.jersey),
+      pants: outfitSlot(DEFAULT_OUTFIT.pants),
+      bike: outfitSlot(DEFAULT_OUTFIT.bike),
     })
-    .default({ ...DEFAULT_OUTFIT }),
-  secrets: z.array(z.string().max(32)).max(8).default([]),
-  seen: z.array(z.string().max(40)).max(200).default([]),
+    .catch({ ...DEFAULT_OUTFIT }),
+  secrets: idList(32, 8),
+  seen: idList(40, 200),
 })
 
 export const AppSettingsSchema = z.object({
@@ -280,7 +291,7 @@ export const AppSettingsSchema = z.object({
   groupRides: GroupRidePrefsSchema.default(GroupRidePrefsSchema.parse({})),
   cloud: CloudPrefsSchema.default(CloudPrefsSchema.parse({})),
   community: CommunityPrefsSchema.default(CommunityPrefsSchema.parse({})),
-  wardrobe: WardrobePrefsSchema.default(WardrobePrefsSchema.parse({})),
+  wardrobe: WardrobePrefsSchema.default(WardrobePrefsSchema.parse({})).catch(() => WardrobePrefsSchema.parse({})),
 })
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>
@@ -330,7 +341,21 @@ export function migrateStoredSettings(raw: unknown): unknown {
   }
 }
 
-const unwrapDefault = (schema: z.ZodType): z.ZodType => (schema instanceof z.ZodDefault ? (schema.unwrap() as z.ZodType) : schema)
+/** A field without its default and its fallback, and whether it had a fallback (`.catch`). */
+function bare(schema: z.ZodType): { inner: z.ZodType; fallback: boolean } {
+  let inner = schema
+  let fallback = false
+  for (;;) {
+    if (inner instanceof z.ZodDefault) inner = inner.unwrap() as z.ZodType
+    else if (inner instanceof z.ZodCatch) {
+      inner = inner.unwrap() as z.ZodType
+      fallback = true
+    } else return { inner, fallback }
+  }
+}
+
+/** Optional in a patch; a field with a fallback leaves a bad value out of the patch instead of resetting what's there. */
+const optional = (inner: z.ZodType, fallback: boolean): z.ZodType => (fallback ? inner.optional().catch(undefined) : inner.optional())
 
 /**
  * A field of the patch: optional, with no default, and for a nested object
@@ -338,12 +363,16 @@ const unwrapDefault = (schema: z.ZodType): z.ZodType => (schema instanceof z.Zod
  * patch carries exactly what the caller sent.
  */
 function patchField(schema: z.ZodType): z.ZodType {
-  const inner = unwrapDefault(schema)
+  const { inner, fallback } = bare(schema)
   if (inner instanceof z.ZodObject) {
     const shape = inner.shape as Record<string, z.ZodType>
-    return z.object(Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, unwrapDefault(v).optional()]))).optional()
+    const fields = Object.entries(shape).map(([k, v]) => {
+      const b = bare(v)
+      return [k, optional(b.inner, b.fallback)]
+    })
+    return optional(z.object(Object.fromEntries(fields)), fallback)
   }
-  return inner.optional()
+  return optional(inner, fallback)
 }
 
 const { version: _version, ...settingsShape } = AppSettingsSchema.shape

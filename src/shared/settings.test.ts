@@ -127,3 +127,41 @@ describe('countdown beeps', () => {
     expect(AppSettingsPatchSchema.safeParse({ beeps: { volume: 1.5 } }).success).toBe(false)
   })
 })
+
+describe('the wardrobe setting', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `jersey.seen-${i}`)
+
+  it('drops what this version can not hold, field by field, and keeps the rest of the settings on load', () => {
+    const stored = {
+      units: 'metric',
+      coach: { personaId: 'zen' },
+      wardrobe: { outfit: { helmet: `helmet.${'x'.repeat(50)}`, jersey: 'jersey.hoops' }, secrets: ['spqr', 'y'.repeat(40), 7], seen: ids(250) },
+    }
+    const parsed = AppSettingsSchema.safeParse(migrateStoredSettings(stored))
+    expect(parsed.success).toBe(true)
+    const s = parsed.data!
+    expect(s.units).toBe('metric')
+    expect(s.coach.personaId).toBe('zen')
+    expect(s.wardrobe.outfit).toEqual({ ...DEFAULT_SETTINGS.wardrobe.outfit, jersey: 'jersey.hoops' })
+    expect(s.wardrobe.secrets).toEqual(['spqr'])
+    expect(s.wardrobe.seen).toEqual(ids(250).slice(-200))
+  })
+
+  it('falls back to the defaults for a wardrobe that is not one at all', () => {
+    const parsed = AppSettingsSchema.safeParse(migrateStoredSettings({ units: 'metric', wardrobe: 'a hat' }))
+    expect(parsed.success).toBe(true)
+    expect(parsed.data!.units).toBe('metric')
+    expect(parsed.data!.wardrobe).toEqual(DEFAULT_SETTINGS.wardrobe)
+  })
+
+  it("never lets one bad value reject a patch of the rider's settings, nor reset what is there", () => {
+    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { ...DEFAULT_SETTINGS.wardrobe, secrets: ['spqr'], seen: ['jersey.hoops'] } })
+    const patch = AppSettingsPatchSchema.parse({ units: 'metric', wardrobe: { secrets: 'spqr', seen: ['jersey.hoops', 'z'.repeat(41), 'jersey.sash'] } })
+    const next = mergeSettings(current, patch)
+    expect(next.units).toBe('metric')
+    expect(next.wardrobe.secrets).toEqual(['spqr'])
+    expect(next.wardrobe.seen).toEqual(['jersey.hoops', 'jersey.sash'])
+    const odd = AppSettingsPatchSchema.parse({ speedUnit: 'kmh', wardrobe: 42 })
+    expect(mergeSettings(current, odd)).toEqual({ ...current, speedUnit: 'kmh' })
+  })
+})
