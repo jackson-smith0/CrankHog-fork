@@ -4,24 +4,23 @@ import { CATALOG, DEFAULT_OUTFIT, itemById, resolveLook, unlockLabel, type Outfi
 import '../../../styles.css'
 import { PixelScene, PixelSprite } from '../../wardrobe/pixel'
 import { renderStills, type Still } from '../../wardrobe/rider-still'
+import { WARDROBE_ACCENT } from '../../../wardrobe/store'
 
 // The wardrobe lab (wardrobe-lab.html, dev only): every item in the wardrobe
 // on the default rider, on the Pixel Road by day and by night and as its
 // sprite blown up, and in 3D from three sides, with its draft unlock rule.
 // `?only=<slot>` shows one section.
 
-/** The accent both riders take for an item that asks for it: Stayer Blue, the Pixel Road rider's own jersey. */
-const ACCENT = '#1e59cd'
 const looks = new Map<string, ReturnType<typeof resolveLook>>()
 /** One look object per outfit, so the pixel views draw once. */
 const lookOf = (o: Partial<Outfit>) => {
   const key = JSON.stringify(o)
-  if (!looks.has(key)) looks.set(key, resolveLook(o, ACCENT))
+  if (!looks.has(key)) looks.set(key, resolveLook(o, WARDROBE_ACCENT))
   return looks.get(key)!
 }
 
 function Img({ src, w }: { src: string | undefined; w: number }) {
-  return src ? <img src={src} width={w} style={{ borderRadius: 6, display: 'block' }} /> : <div style={{ width: w, height: w * 0.75, borderRadius: 6, background: '#0002' }} />
+  return src ? <img src={src} width={w} style={{ borderRadius: 6, display: 'block' }} /> : <div className="bg-panel-2" style={{ width: w, height: w * 0.75, borderRadius: 6 }} />
 }
 
 function Card({ title, sub, outfit, stills }: { title: string; sub: string; outfit: Partial<Outfit>; stills: Record<string, Still> | null }) {

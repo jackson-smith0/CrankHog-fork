@@ -57,6 +57,10 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   await nav.getByRole('link', { name: /Wardrobe/ }).click()
   const wardrobe = page.getByTestId('wardrobe-page')
   await expect(wardrobe.getByRole('heading', { name: 'Wardrobe' })).toBeVisible()
+  // a tab with new items has a dot until the rider has looked at it
+  const tab = (name: string) => page.getByRole('radio', { name })
+  await expect(tab('Pants')).toHaveAccessibleName(/^Pants \(new\)$/)
+  await expect(tab('Bike')).toHaveAccessibleName(/^Bike$/)
 
   // open items can be worn; locked ones say how to earn them and how far along the rider is
   const leather = page.locator('[data-item="helmet.leather"]')
@@ -72,14 +76,20 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   // the word, typed on the page
   for (const k of 'spqr') await page.keyboard.press(k)
   await expect(page.getByTestId('wardrobe-notice')).toHaveText('Something old turned up at the back of the wardrobe.')
-  await page.getByRole('radio', { name: 'Jersey' }).click()
+  await expect(tab('Bike')).toHaveAccessibleName(/^Bike \(new\)$/)
+  await expect(tab('Helmet')).toHaveAccessibleName(/^Helmet$/)
+  await tab('Jersey').click()
   await page.locator('[data-item="jersey.cuirass"]').click()
-  await page.getByRole('radio', { name: 'Bike' }).click()
+  await expect(tab('Jersey')).toHaveAccessibleName(/^Jersey$/)
+  await tab('Bike').click()
   const chariot = page.locator('[data-item="bike.chariot"]')
   await chariot.click()
   await expect(chariot).toHaveAttribute('aria-pressed', 'true')
+  await expect(tab('Bike')).toHaveAccessibleName(/^Bike$/)
+  await tab('Pants').click()
+  await expect(tab('Pants')).toHaveAccessibleName(/^Pants$/)
 
-  // once the rider leaves, what they saw stops counting as new
+  // once the rider leaves, what they saw in each tab stops counting as new
   await openFreeRide(page)
   await expect(nav.getByLabel(/new$/)).toHaveCount(0)
 

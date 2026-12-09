@@ -37,3 +37,6 @@ export const NAV: NavItem[] = [
   { to: '/devices', label: 'Devices', icon: Bluetooth },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
+
+/** A count on a nav item, short enough for its pill: above 9 it shows "9+" (its label still says the whole number). */
+export const badgeText = (n: number): string => (n > 9 ? '9+' : String(n))

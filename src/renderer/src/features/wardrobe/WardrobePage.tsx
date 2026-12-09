@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Lock } from 'lucide-react'
-import { DEFAULT_OUTFIT, inscribes, itemsFor, keyMatcher, progressLabel, resolveLook, ROMAN_SECRET, unlockLabel, type Look, type Slot, type WardrobeItem } from '@core/wardrobe'
+import { DEFAULT_OUTFIT, inscribes, itemById, itemsFor, keyMatcher, progressLabel, resolveLook, ROMAN_SECRET, unlockLabel, type Look, type Slot, type WardrobeItem } from '@core/wardrobe'
+import { dialogOpen, isShortcut } from '../../app/hotkeys'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { WARDROBE_ACCENT, useWardrobe, wardrobeStore } from '../../wardrobe/store'
 import { Button } from '../../ui/Button'
@@ -9,7 +10,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { PixelScene, PixelSprite } from './pixel'
-import { riderStills } from './rider-still'
+import { releaseStills, riderStills } from './rider-still'
 
 // The Wardrobe: what the rider wears on the road, the same on the Pixel Road
 // and in 3D. Items open as they ride (worked out from their rides, never
@@ -25,16 +26,24 @@ const SLOTS: { value: Slot; label: string }[] = [
 ]
 /** How long a press on the rider takes to bring up the inscription, ms. */
 const LONG_PRESS_MS = 700
+/**
+ * How long a tab has to be on screen before its new items count as seen, ms. A glance on the way to another tab
+ * doesn't count, and neither does React's trial mount and unmount in development, which would clear them at once.
+ */
+const SEEN_AFTER_MS = 500
 
 /** The default rider in one item, for its tile. */
 const itemLook = (item: WardrobeItem): Look => resolveLook({ ...DEFAULT_OUTFIT, [item.slot]: item.id }, WARDROBE_ACCENT)
 
-/** Counts every unlock the rider has as seen. */
-async function markSeen(): Promise<void> {
-  const fresh = wardrobeStore.getState().fresh
-  if (fresh.length === 0) return
+const slotOf = (id: string): Slot | undefined => itemById(id)?.slot
+
+/** Counts the new unlocks in the slots the rider looked at as seen; the ids it marked. */
+async function markSeen(slots: readonly Slot[]): Promise<string[]> {
+  const ids = wardrobeStore.getState().fresh.filter((id) => slots.includes(slotOf(id)!))
+  if (ids.length === 0) return []
   const w = settingsStore.getState().wardrobe
-  await patchSettings({ wardrobe: { ...w, seen: [...new Set([...w.seen, ...fresh])].slice(-200) } })
+  await patchSettings({ wardrobe: { ...w, seen: [...new Set([...w.seen, ...ids])].slice(-200) } })
+  return ids
 }
 
 /** Adds the secret to the rider's wardrobe settings; false when it was already found. */
@@ -56,7 +65,8 @@ function RiderStill({ look }: { look: Look }) {
       live = false
     }
   }, [look])
-  return src ? <img src={src} alt="" className="h-auto w-full rounded-lg" /> : <div className="aspect-[4/3] w-full rounded-lg bg-panel-2" />
+  // not draggable and not a target, so a long press on the iPhone stays the card's (no image callout to cancel it)
+  return src ? <img src={src} alt="" draggable={false} className="pointer-events-none h-auto w-full rounded-lg" /> : <div className="aspect-[4/3] w-full rounded-lg bg-panel-2" />
 }
 
 function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: WardrobeItem; worn: boolean; open: boolean; fresh: boolean; note: string; onWear: () => void; compact?: boolean }) {
@@ -98,9 +108,42 @@ export function WardrobePage() {
   const look = useWardrobe((s) => s.look)
   const fresh = useWardrobe((s) => s.fresh)
   const loaded = useWardrobe((s) => s.data !== null)
-  // new unlocks stay marked "New" while the rider is here, and count as seen once they leave (the badge clears then)
-  const newHere = useMemo(() => new Set(fresh), [fresh])
-  useEffect(() => () => void markSeen(), [])
+
+  // New unlocks stay marked "New" while the rider is here. Those in the tabs they looked at count as seen once they
+  // leave, or put the app away (the badge clears then); a tab with new items they haven't looked at yet has a dot.
+  const [viewed, setViewed] = useState<readonly Slot[]>([])
+  const viewedRef = useRef<readonly Slot[]>([])
+  const [seenHere, setSeenHere] = useState<readonly string[]>([])
+  const newHere = useMemo(() => new Set([...fresh, ...seenHere]), [fresh, seenHere])
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (viewedRef.current.includes(slot)) return
+      viewedRef.current = [...viewedRef.current, slot]
+      setViewed(viewedRef.current)
+    }, SEEN_AFTER_MS)
+    return () => window.clearTimeout(t)
+  }, [slot])
+  useEffect(() => {
+    const flush = () => {
+      void markSeen(viewedRef.current).then((ids) => {
+        if (ids.length > 0) setSeenHere((s) => [...s, ...ids])
+      })
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibility)
+      flush()
+    }
+  }, [])
+  // the 3D still's renderer goes with the page
+  useEffect(() => () => void releaseStills(), [])
+  const freshSlots = new Set(fresh.map(slotOf))
+  const tabs = SLOTS.map((t) => (freshSlots.has(t.value) && !viewed.includes(t.value) ? { ...t, dot: 'new' } : t))
 
   const reveal = async () => {
     setInscribing(false)
@@ -108,13 +151,11 @@ export function WardrobePage() {
     setNotice((await findSecret()) ? 'Something old turned up at the back of the wardrobe.' : 'It has already answered you.')
   }
 
-  // the word, typed anywhere on the page but in a text field
+  // the word, typed anywhere on the page but in a text field, and not while a dialog is open
   useEffect(() => {
     const match = keyMatcher()
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (!isShortcut(e) || dialogOpen()) return
       if (match(e.key)) void reveal()
     }
     window.addEventListener('keydown', onKey)
@@ -167,7 +208,7 @@ export function WardrobePage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <Card
-            className="select-none overflow-hidden p-3"
+            className="select-none overflow-hidden p-3 [-webkit-touch-callout:none]"
             onPointerDown={startPress}
             onPointerUp={endPress}
             onPointerLeave={endPress}
@@ -205,7 +246,7 @@ export function WardrobePage() {
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <Segmented value={slot} onChange={setSlot} options={SLOTS} ariaLabel="What to change" className="self-start" />
+          <Segmented value={slot} onChange={setSlot} options={tabs} ariaLabel="What to change" className="self-start" />
           {fallback && loaded && <p className="text-sm text-ink-dim">Your choice here isn't open on this device yet, so you're wearing the default until it is.</p>}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">{designs.map((i) => tile(i))}</div>
           {colours.length > 0 && (

@@ -6,6 +6,8 @@ export interface SegmentedOption<T extends string> {
   label: string
   hint?: string
   disabled?: boolean
+  /** A small dot after the label, with this said in its place (something new there). */
+  dot?: string
 }
 
 export function Segmented<T extends string>({
@@ -42,6 +44,12 @@ export function Segmented<T extends string>({
           )}
         >
           {o.label}
+          {o.dot && (
+            <>
+              <span className="mb-0.5 ml-1.5 inline-block size-1.5 rounded-full bg-accent align-middle" aria-hidden />
+              <span className="sr-only"> ({o.dot})</span>
+            </>
+          )}
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>

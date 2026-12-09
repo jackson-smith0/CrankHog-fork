@@ -14,6 +14,7 @@ import { WhatsNewDialog } from '../features/whats-new/WhatsNewDialog'
 import { useGlobalHotkeys } from './hotkeys'
 import { ToastHost } from './ToastHost'
 import { MobileTabBar, MobileTopBar } from './MobileNav'
+import { badgeText } from './nav'
 import { useNavItems } from './use-nav'
 import { WardrobeSync } from '../wardrobe/WardrobeSync'
 
@@ -46,7 +47,7 @@ export function AppShell() {
               {label}
               {badge > 0 && (
                 <span className="ml-auto rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-on-accent" aria-label={badgeLabel}>
-                  {badge}
+                  {badgeText(badge)}
                 </span>
               )}
             </Link>
