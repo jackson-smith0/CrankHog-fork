@@ -2,21 +2,25 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computeUnlocks } from '@core/wardrobe'
-import { DEFAULT_SETTINGS, mergeSettings, type AppSettingsPatch } from '@shared/settings'
+import { DEFAULT_SETTINGS, mergeSettings, type AppSettings, type AppSettingsPatch } from '@shared/settings'
 import type * as Settings from '../../stores/settings'
 import { settingsStore } from '../../stores/settings'
 import { wardrobeStore } from '../../wardrobe/store'
 import { WardrobePage } from './WardrobePage'
 
-const patches = vi.hoisted(() => [] as AppSettingsPatch[])
+/** What the page sent, and the settings main holds: it applies a patch as it arrives, and the page's store only hears back a round trip later. */
+const main = vi.hoisted(() => ({ patches: [] as AppSettingsPatch[], settings: null as AppSettings | null }))
 
 vi.mock('../../stores/settings', async (importOriginal) => {
   const actual = await importOriginal<typeof Settings>()
   return {
     ...actual,
     patchSettings: async (p: AppSettingsPatch) => {
-      patches.push(p)
-      const s = mergeSettings(actual.settingsStore.getState(), p)
+      main.patches.push(p)
+      const s = mergeSettings(main.settings!, p)
+      main.settings = s
+      // the round trip
+      for (let i = 0; i < 3; i++) await Promise.resolve()
       actual.settingsStore.setState(s, true)
       return s
     },
@@ -29,12 +33,18 @@ vi.mock('./rider-still', () => ({ riderStills: () => new Promise(() => undefined
 /** Three new unlocks, one each under Helmet, Jersey and Pants. */
 const FRESH = ['helmet.leather', 'jersey.plain-red', 'pants.plain-grey']
 
-const seenPatches = () => patches.filter((p) => p.wardrobe?.seen)
+const seen = () => main.patches.filter((p) => p.wardrobe?.seen).map((p) => p.wardrobe!.seen)
 const tab = (name: string) => screen.getByRole('radio', { name: new RegExp(`^${name}`) })
+/** Lets the page's writes, and their round trips, finish. */
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+  })
 
 beforeEach(() => {
   vi.useFakeTimers()
-  patches.length = 0
+  main.patches.length = 0
+  main.settings = DEFAULT_SETTINGS
   settingsStore.setState(DEFAULT_SETTINGS, true)
   const unlocks = computeUnlocks({ rides: [], achievements: new Set(['ftp-test']), journeysFinished: 0, secrets: [] })
   wardrobeStore.setState({ data: { rides: [], ftp: [], weightKg: 75, journeysFinishedBy: [], secrets: [] }, unlocks, fresh: FRESH })
@@ -46,7 +56,7 @@ afterEach(() => {
 })
 
 describe('the Wardrobe page', () => {
-  it('counts as seen only the new items in the tabs the rider looked at, when they leave', () => {
+  it('counts as seen only the new items in the tabs the rider looked at, when they leave', async () => {
     const { unmount } = render(<WardrobePage />)
     expect(tab('Jersey').textContent).toContain('(new)')
     expect(tab('Helmet').textContent).toContain('(new)')
@@ -59,46 +69,67 @@ describe('the Wardrobe page', () => {
     act(() => vi.advanceTimersByTime(100))
     fireEvent.click(tab('Jersey'))
     act(() => vi.advanceTimersByTime(600))
-    expect(seenPatches()).toEqual([])
+    await settle()
+    expect(seen()).toEqual([])
     unmount()
-    expect(seenPatches().map((p) => p.wardrobe!.seen)).toEqual([['helmet.leather', 'jersey.plain-red']])
+    await settle()
+    expect(seen()).toEqual([['helmet.leather', 'jersey.plain-red']])
   })
 
   it('counts them as seen when the app is put away, and keeps them marked New while the rider is still here', async () => {
     render(<WardrobePage />)
     act(() => vi.advanceTimersByTime(600))
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
-    await act(async () => {
+    act(() => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
-    expect(seenPatches().map((p) => p.wardrobe!.seen)).toEqual([['helmet.leather']])
+    await settle()
+    expect(seen()).toEqual([['helmet.leather']])
     // the store no longer counts it (the badge clears), but the tile here still says so
     act(() => wardrobeStore.setState({ fresh: FRESH.slice(1) }))
     expect(document.querySelector('[data-item="helmet.leather"]')!.textContent).toContain('New')
   })
 
-  it("isn't cleared by React's trial unmount in development", () => {
+  it("isn't cleared by React's trial unmount in development", async () => {
     const { unmount } = render(
       <StrictMode>
         <WardrobePage />
       </StrictMode>,
     )
-    expect(seenPatches()).toEqual([])
+    await settle()
+    expect(seen()).toEqual([])
     act(() => vi.advanceTimersByTime(600))
     unmount()
-    expect(seenPatches().map((p) => p.wardrobe!.seen)).toEqual([['helmet.leather']])
+    await settle()
+    expect(seen()).toEqual([['helmet.leather']])
   })
 
-  it('takes the word typed on the page, but not while a dialog is open', () => {
+  it('never puts the old outfit back when the rider wears something and leaves at once', async () => {
+    const { unmount } = render(<WardrobePage />)
+    act(() => vi.advanceTimersByTime(600))
+    fireEvent.click(document.querySelector('[data-item="helmet.leather"]')!)
+    // gone before the patch has come back
+    unmount()
+    await settle()
+    expect(main.settings!.wardrobe.outfit.helmet).toBe('helmet.leather')
+    expect(main.settings!.wardrobe.seen).toEqual(['helmet.leather'])
+    // each write sent only its own field
+    expect(main.patches.map((p) => Object.keys(p.wardrobe!))).toEqual([['outfit'], ['seen']])
+  })
+
+  it('takes the word typed on the page, but not while a dialog is open', async () => {
     render(<WardrobePage />)
     const dialog = document.createElement('div')
     dialog.setAttribute('role', 'dialog')
     document.body.append(dialog)
     for (const key of 'spqr') fireEvent.keyDown(window, { key })
-    expect(patches.filter((p) => p.wardrobe?.secrets)).toEqual([])
+    await settle()
+    expect(main.settings!.wardrobe.secrets).toEqual([])
     dialog.remove()
     for (const key of 'spqr') fireEvent.keyDown(window, { key })
-    expect(patches.filter((p) => p.wardrobe?.secrets).map((p) => p.wardrobe!.secrets)).toEqual([['spqr']])
+    await settle()
+    expect(main.settings!.wardrobe.secrets).toEqual(['spqr'])
+    expect(main.patches.map((p) => p.wardrobe)).toEqual([{ secrets: ['spqr'] }])
   })
 })

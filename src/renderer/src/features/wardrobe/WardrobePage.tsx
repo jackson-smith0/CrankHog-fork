@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Lock } from 'lucide-react'
 import { DEFAULT_OUTFIT, inscribes, itemById, itemsFor, keyMatcher, progressLabel, resolveLook, ROMAN_SECRET, unlockLabel, type Look, type Slot, type WardrobeItem } from '@core/wardrobe'
 import { dialogOpen, isShortcut } from '../../app/hotkeys'
+import type { AppSettings } from '@shared/settings'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { WARDROBE_ACCENT, useWardrobe, wardrobeStore } from '../../wardrobe/store'
 import { Button } from '../../ui/Button'
@@ -37,22 +38,36 @@ const itemLook = (item: WardrobeItem): Look => resolveLook({ ...DEFAULT_OUTFIT, 
 
 const slotOf = (id: string): Slot | undefined => itemById(id)?.slot
 
+type Wardrobe = AppSettings['wardrobe']
+
+let writes: Promise<unknown> = Promise.resolve()
+
+/**
+ * Changes one field of the rider's wardrobe settings. Writes go one at a time, each from the settings the one before
+ * left (the store only catches up once a patch comes back), and each sends only its own field, so wearing something
+ * and then leaving straight away never puts the old outfit back. `change` returns null to leave things as they are.
+ */
+function patchWardrobe(change: (w: Wardrobe) => Partial<Wardrobe> | null): Promise<boolean> {
+  const done = writes.then(async () => {
+    const patch = change(settingsStore.getState().wardrobe)
+    if (!patch) return false
+    await patchSettings({ wardrobe: patch })
+    return true
+  })
+  writes = done.catch(() => undefined)
+  return done
+}
+
 /** Counts the new unlocks in the slots the rider looked at as seen; the ids it marked. */
 async function markSeen(slots: readonly Slot[]): Promise<string[]> {
   const ids = wardrobeStore.getState().fresh.filter((id) => slots.includes(slotOf(id)!))
   if (ids.length === 0) return []
-  const w = settingsStore.getState().wardrobe
-  await patchSettings({ wardrobe: { ...w, seen: [...new Set([...w.seen, ...ids])].slice(-200) } })
+  await patchWardrobe((w) => ({ seen: [...new Set([...w.seen, ...ids])].slice(-200) }))
   return ids
 }
 
 /** Adds the secret to the rider's wardrobe settings; false when it was already found. */
-async function findSecret(): Promise<boolean> {
-  const w = settingsStore.getState().wardrobe
-  if (w.secrets.includes(ROMAN_SECRET)) return false
-  await patchSettings({ wardrobe: { ...w, secrets: [...w.secrets, ROMAN_SECRET] } })
-  return true
-}
+const findSecret = (): Promise<boolean> => patchWardrobe((w) => (w.secrets.includes(ROMAN_SECRET) ? null : { secrets: [...w.secrets, ROMAN_SECRET] }))
 
 function RiderStill({ look }: { look: Look }) {
   const [src, setSrc] = useState<string | null>(null)
@@ -182,10 +197,7 @@ export function WardrobePage() {
     }
   }
 
-  const wear = (item: WardrobeItem) => {
-    const w = settingsStore.getState().wardrobe
-    void patchSettings({ wardrobe: { ...w, outfit: { ...w.outfit, [item.slot]: item.id } } })
-  }
+  const wear = (item: WardrobeItem) => void patchWardrobe((w) => ({ outfit: { ...w.outfit, [item.slot]: item.id } }))
 
   const items = itemsFor(slot).filter((i) => i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id))
   const designs = items.filter((i) => !i.swatch)
