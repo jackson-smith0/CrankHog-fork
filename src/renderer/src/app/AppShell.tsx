@@ -31,7 +31,7 @@ export function AppShell() {
         </div>
         <RideButton />
         <nav className="flex flex-1 flex-col gap-0.5 px-2" aria-label="Main">
-          {nav.map(({ to, label, icon: Icon, badge }) => (
+          {nav.map(({ to, label, icon: Icon, badge, badgeLabel }) => (
             <Link
               key={to}
               to={to}
@@ -45,7 +45,7 @@ export function AppShell() {
               <Icon className="size-4 shrink-0 opacity-80 group-hover:opacity-100" aria-hidden />
               {label}
               {badge > 0 && (
-                <span className="ml-auto rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-on-accent" aria-label={`${badge} waiting`}>
+                <span className="ml-auto rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-on-accent" aria-label={badgeLabel}>
                   {badge}
                 </span>
               )}

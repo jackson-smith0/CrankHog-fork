@@ -2,8 +2,8 @@ import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CATALOG, DEFAULT_OUTFIT, itemById, resolveLook, unlockLabel, type Outfit, type Slot, type WardrobeItem } from '@core/wardrobe'
 import '../../../styles.css'
-import { PixelScene, PixelSprite } from './wardrobe-pixel'
-import { renderStills, type Still } from './wardrobe-stills'
+import { PixelScene, PixelSprite } from '../../wardrobe/pixel'
+import { renderStills, type Still } from '../../wardrobe/rider-still'
 
 // The wardrobe lab (wardrobe-lab.html, dev only): every item in the wardrobe
 // on the default rider, on the Pixel Road by day and by night and as its

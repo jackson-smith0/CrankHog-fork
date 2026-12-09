@@ -4,9 +4,9 @@ import { snapshotLayout, snapshotScene } from '@core/pixel-road/snapshot'
 import { rasterSprite } from '@core/pixel-road/sprites'
 import type { Look } from '@core/wardrobe'
 
-// The Pixel Road's rider in a look, for the wardrobe lab (dev only): on the
-// real road, by day or by night, cropped round the rider; or the sprite alone,
-// blown up, to see every pixel.
+// The Pixel Road's rider in a look, for the Wardrobe page and the wardrobe
+// lab: on the real road, by day or by night, cropped round the rider; or the
+// sprite alone, blown up, to see every pixel.
 
 const caches: FrameCaches = { sprites: new SpriteCache(512), sky: new Map() }
 /** The crop round the rider, art px. */
@@ -26,7 +26,7 @@ function blit(el: HTMLCanvasElement, src: ImageData, scale: number): void {
 }
 
 /** The rider in `look` on a stretch of the Pixel Road, `night` 0 by day to 1. */
-export function PixelScene({ look, night, scale = 2 }: { look: Look; night: number; scale?: number }) {
+export function PixelScene({ look, night, scale = 2, className }: { look: Look; night: number; scale?: number; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const el = ref.current
@@ -43,11 +43,11 @@ export function PixelScene({ look, night, scale = 2 }: { look: Look; night: numb
     for (let y = 0; y < CROP.h; y++) crop.data.set(image.data.subarray(((y0 + y) * layout.artW + x0) * 4, ((y0 + y) * layout.artW + x0 + CROP.w) * 4), y * CROP.w * 4)
     blit(el, crop, scale)
   }, [look, night, scale])
-  return <canvas ref={ref} style={{ borderRadius: 6, display: 'block', imageRendering: 'pixelated' }} />
+  return <canvas ref={ref} className={className} style={{ borderRadius: 6, display: 'block', imageRendering: 'pixelated', maxWidth: '100%', height: 'auto' }} aria-hidden />
 }
 
-/** The rider's sprite alone, blown up `scale` times, on the Night ground. */
-export function PixelSprite({ look, standing = false, scale = 4 }: { look: Look; standing?: boolean; scale?: number }) {
+/** The rider's sprite alone, blown up `scale` times, on a clear ground. */
+export function PixelSprite({ look, standing = false, scale = 4, className }: { look: Look; standing?: boolean; scale?: number; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const el = ref.current
@@ -57,5 +57,5 @@ export function PixelSprite({ look, standing = false, scale = 4 }: { look: Look;
     new Uint32Array(image.data.buffer).set(s.px)
     blit(el, image, scale)
   }, [look, standing, scale])
-  return <canvas ref={ref} style={{ borderRadius: 6, display: 'block', imageRendering: 'pixelated', background: '#182740' }} />
+  return <canvas ref={ref} className={className} style={{ display: 'block', imageRendering: 'pixelated' }} aria-hidden />
 }

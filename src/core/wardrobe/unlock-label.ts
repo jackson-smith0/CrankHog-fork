@@ -1,6 +1,7 @@
 import { challengesFor } from '../community/boards'
 import { distanceUnit, elevationUnit, type UnitSystem } from '../units'
 import type { Unlock } from './unlock'
+import type { Progress } from './unlocks'
 
 // How to earn an item, in a line, for its card.
 
@@ -46,5 +47,32 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
       return SOLO[rule.id](units)
     case 'secret':
       return 'Hidden'
+  }
+}
+
+const km2 = (n: number, u: UnitSystem): string => grouped(u === 'imperial' ? n / KM_PER_MI : n)
+const m2 = (n: number, u: UnitSystem): string => grouped(u === 'imperial' ? n * FT_PER_M : n)
+
+/** How far along a locked item is, in a line ("36 of 100 h"), from computeUnlocks' progress (km, h, m and counts). */
+export function progressLabel(rule: Unlock, p: Progress, units: UnitSystem): string {
+  const of = (a: string, b: string, unit: string) => `${a} of ${b}${unit ? ` ${unit}` : ''}`
+  switch (rule.kind) {
+    case 'rides':
+      return of(grouped(p.value), grouped(p.target), 'rides')
+    case 'hours':
+      return of(grouped(p.value), grouped(p.target), 'h')
+    case 'distance':
+      return of(km2(p.value, units), km2(p.target, units), distanceUnit(units))
+    case 'month-goal':
+      if (rule.goal === 'distance') return `Best month ${of(km2(p.value, units), km2(p.target, units), distanceUnit(units))}`
+      if (rule.goal === 'time') return `Best month ${of(grouped(p.value), grouped(p.target), 'h')}`
+      return `Best month ${of(m2(p.value, units), m2(p.target, units), elevationUnit(units))}`
+    case 'solo':
+      if (rule.id === 'climb-2000') return `Best ${of(m2(p.value, units), m2(p.target, units), elevationUnit(units))}`
+      if (rule.id === 'streak-7') return `Best ${of(grouped(p.value), grouped(p.target), 'days')}`
+      if (rule.id === 'workout-2h') return `Longest workout ${of(String(Math.round(p.value * 10) / 10), grouped(p.target), 'h')}`
+      return of(grouped(p.value), grouped(p.target), '')
+    default:
+      return ''
   }
 }

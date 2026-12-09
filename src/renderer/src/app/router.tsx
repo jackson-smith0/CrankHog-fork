@@ -18,6 +18,7 @@ import { FriendRidePage } from '../features/community/FriendRidePage'
 import { RiderProfilePage } from '../features/community/RiderProfilePage'
 import { CrewPage } from '../features/community/CrewPage'
 import { WrappedPage } from '../features/community/WrappedPage'
+import { WardrobePage } from '../features/wardrobe/WardrobePage'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -52,6 +53,7 @@ const settingsRoute = createRoute({
 const calendarRoute = createRoute({ getParentRoute: () => rootRoute, path: '/calendar', component: CalendarPage })
 const fitnessRoute = createRoute({ getParentRoute: () => rootRoute, path: '/fitness', component: FitnessPage })
 const coachRoute = createRoute({ getParentRoute: () => rootRoute, path: '/coach', component: CoachChatPage })
+const wardrobeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/wardrobe', component: WardrobePage })
 const communityRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/community',
@@ -79,6 +81,7 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
   fitnessRoute,
   coachRoute,
+  wardrobeRoute,
   communityRoute,
   friendRideRoute,
   riderRoute,
