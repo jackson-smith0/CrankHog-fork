@@ -2,27 +2,31 @@ import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CATALOG, DEFAULT_OUTFIT, itemById, resolveLook, unlockLabel, type Outfit, type Slot, type WardrobeItem } from '@core/wardrobe'
 import '../../../styles.css'
+import { PixelScene, PixelSprite } from './wardrobe-pixel'
 import { renderStills, type Still } from './wardrobe-stills'
 
 // The wardrobe lab (wardrobe-lab.html, dev only): every item in the wardrobe
-// on the default rider, in 2D on both themes and in 3D from two sides, with
-// its draft unlock rule. `?only=<slot>` shows one section.
+// on the default rider, on the Pixel Road by day and by night and as its
+// sprite blown up, and in 3D from three sides, with its draft unlock rule.
+// `?only=<slot>` shows one section.
 
-type Theme = 'night' | 'day'
-const ACCENT: Record<Theme, string> = { night: '#77c3ff', day: '#1e59cd' }
-
-
-/** The 2D rider: on Ray's main that's the Pixel Road sprite, which the wardrobe is being ported to. */
-function Rider2D(_: { outfit: Partial<Outfit>; theme: Theme; height: number; photo?: boolean }) {
-  return null
+/** The accent both riders take for an item that asks for it: Stayer Blue, the Pixel Road rider's own jersey. */
+const ACCENT = '#1e59cd'
+const looks = new Map<string, ReturnType<typeof resolveLook>>()
+/** One look object per outfit, so the pixel views draw once. */
+const lookOf = (o: Partial<Outfit>) => {
+  const key = JSON.stringify(o)
+  if (!looks.has(key)) looks.set(key, resolveLook(o, ACCENT))
+  return looks.get(key)!
 }
 
 function Img({ src, w }: { src: string | undefined; w: number }) {
   return src ? <img src={src} width={w} style={{ borderRadius: 6, display: 'block' }} /> : <div style={{ width: w, height: w * 0.75, borderRadius: 6, background: '#0002' }} />
 }
 
-function Card({ title, sub, outfit, stills, photo }: { title: string; sub: string; outfit: Partial<Outfit>; stills: Record<string, Still> | null; photo?: boolean }) {
+function Card({ title, sub, outfit, stills }: { title: string; sub: string; outfit: Partial<Outfit>; stills: Record<string, Still> | null }) {
   const key = JSON.stringify(outfit)
+  const look = lookOf(outfit)
   return (
     <section className="rounded-2xl border border-line bg-panel p-3" data-card={key}>
       <div className="mb-2 flex items-baseline justify-between gap-3">
@@ -30,15 +34,14 @@ function Card({ title, sub, outfit, stills, photo }: { title: string; sub: strin
         <span className="text-xs text-ink-dim">{sub}</span>
       </div>
       <div className="flex items-end gap-2">
-        <Rider2D outfit={outfit} theme="night" height={208} photo={photo} />
-        <Rider2D outfit={outfit} theme="day" height={208} photo={photo} />
         <div className="flex flex-col gap-2">
-          <Rider2D outfit={outfit} theme="night" height={104} photo={photo} />
-          <Rider2D outfit={outfit} theme="day" height={104} photo={photo} />
+          <PixelScene look={look} night={0} />
+          <PixelScene look={look} night={1} />
         </div>
-        <Img src={stills?.[key]?.side} w={300} />
-        <Img src={stills?.[key]?.three} w={300} />
-        <Img src={stills?.[key]?.chase} w={300} />
+        <PixelSprite look={look} />
+        <Img src={stills?.[key]?.side} w={260} />
+        <Img src={stills?.[key]?.three} w={260} />
+        <Img src={stills?.[key]?.chase} w={260} />
       </div>
     </section>
   )
@@ -57,8 +60,8 @@ function Swatches({ slot, stills }: { slot: 'jersey' | 'pants'; stills: Record<s
               <span className="text-xs text-ink-dim">{unlockLabel(i.unlock, 'metric')}</span>
             </div>
             <div className="flex items-end gap-2">
-              <Rider2D outfit={outfit} theme="night" height={104} />
-              <Rider2D outfit={outfit} theme="day" height={104} />
+              <PixelScene look={lookOf(outfit)} night={0} scale={1} />
+              <PixelSprite look={lookOf(outfit)} scale={2} />
             </div>
             <div className="mt-2">
               <Img src={stills?.[JSON.stringify(outfit)]?.three} w={290} />
@@ -72,14 +75,13 @@ function Swatches({ slot, stills }: { slot: 'jersey' | 'pants'; stills: Record<s
 
 const SLOT_TITLE: Record<Slot, string> = { helmet: 'Helmets', jersey: 'Jerseys', pants: 'Pants', bike: 'Bikes' }
 
-const OUTFITS: { title: string; outfit: Outfit; photo?: boolean }[] = [
-  { title: 'Default, with a photo', outfit: DEFAULT_OUTFIT, photo: true },
+const OUTFITS: { title: string; outfit: Outfit }[] = [
+  { title: 'Default', outfit: DEFAULT_OUTFIT },
   { title: 'Climber', outfit: { helmet: 'helmet.climber', jersey: 'jersey.dots', pants: 'pants.bibs-black', bike: 'bike.steel' } },
   { title: 'Time trial', outfit: { helmet: 'helmet.aero', jersey: 'jersey.lanes', pants: 'pants.tights', bike: 'bike.tt' } },
-  { title: 'Track sprinter', outfit: { helmet: 'helmet.visor', jersey: 'jersey.hoops', pants: 'pants.panel', bike: 'bike.track' }, photo: true },
+  { title: 'Track sprinter', outfit: { helmet: 'helmet.visor', jersey: 'jersey.hoops', pants: 'pants.panel', bike: 'bike.track' } },
   { title: 'Retro', outfit: { helmet: 'helmet.leather', jersey: 'jersey.sash', pants: 'pants.knickers', bike: 'bike.steel' } },
   { title: 'The Roman set', outfit: { helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot' } },
-  { title: 'The Roman set, with a photo', outfit: { helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot' }, photo: true },
 ]
 
 const itemOutfit = (i: WardrobeItem): Outfit => ({ ...DEFAULT_OUTFIT, [i.slot]: i.id })
@@ -101,7 +103,7 @@ function Lab() {
     if (started.current) return
     started.current = true
     void renderStills(
-      allOutfits(only).map((o) => ({ key: JSON.stringify(o), look: resolveLook(o, ACCENT.night) })),
+      allOutfits(only).map((o) => ({ key: JSON.stringify(o), look: lookOf(o) })),
       (s) => setStills({ ...s }),
     ).then(() => document.body.setAttribute('data-stills', 'done'))
   }, [only])
@@ -115,7 +117,7 @@ function Lab() {
   return (
     <div className="min-h-screen bg-bg p-6 text-ink">
       <h1 className="font-display mb-1 text-3xl font-semibold">Wardrobe study</h1>
-      <p className="mb-6 text-sm text-ink-dim">Each item on the default rider. 2D at twice and at ride-along size, Night and Track day; 3D side, three-quarter and chase.</p>
+      <p className="mb-6 text-sm text-ink-dim">Each item on the default rider. The Pixel Road by day and by night at twice its pixels, the sprite at four times; 3D side, three-quarter and chase.</p>
       {slots.map((slot) =>
         section(
           SLOT_TITLE[slot],
@@ -140,7 +142,7 @@ function Lab() {
           'Outfits',
           <div className="grid grid-cols-1 gap-3">
             {OUTFITS.map((o) => (
-              <Card key={o.title} title={o.title} sub={Object.values(o.outfit).map((id) => itemById(id)!.name).join(' · ')} outfit={o.outfit} stills={stills} photo={o.photo} />
+              <Card key={o.title} title={o.title} sub={Object.values(o.outfit).map((id) => itemById(id)!.name).join(' · ')} outfit={o.outfit} stills={stills} />
             ))}
           </div>,
           'outfits',

@@ -4,11 +4,14 @@ import { ACCENT, SLOTS, type Look, type Slot } from './look'
 /** What the rider has on: an item id per slot. */
 export type Outfit = Record<Slot, string>
 
-/** Today's rider: white road helmet, plain jersey in the accent, black bibs, the dark road bike. */
+/**
+ * Today's rider, as the Pixel Road draws them: white road helmet, plain jersey in the accent (the renderers pass
+ * Stayer Blue), navy bibs, the pale road bike.
+ */
 export const DEFAULT_OUTFIT: Outfit = {
   helmet: 'helmet.road-white',
   jersey: 'jersey.plain',
-  pants: 'pants.bibs-black',
+  pants: 'pants.bibs-navy',
   bike: 'bike.road',
 }
 

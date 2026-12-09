@@ -1,5 +1,8 @@
 # Rider wardrobe: design (phase 1 is the rendering study)
 
+> **Update, Dec 9 (after merging Ray's 1.8.0).** The 2D ride-along scene is gone: Ray replaced it with the Pixel Road (`src/core/pixel-road/`), a 16-bit side-scrolling view whose rider is a pixel sprite (`sprites.ts`, about 40 px tall). The 2D half of the wardrobe now dresses that sprite: `SpriteKey.look`, drawn in `sprites-wardrobe.ts`, passed through `CastInput.look`. The SVG `Cyclist` changes were dropped (Cyclist is now Sir Loin's, in `brand/hog/`). The free defaults are now the Pixel Road rider's own colours (Stayer Blue jersey, navy bibs, white helmet with a côte d'azur stripe, the pale road bike), so the rider in the default outfit is pixel for pixel today's (a test checks), and the 3D rider wears the same. The Roman set became a hoplite-style set at the user's direction: a bronze muscle cuirass with a red cape, a full-face crested helm, a red skirt over bronze greaves, and the chariot. Sections below that describe the SVG cyclist are history.
+
+
 ## Context
 Riders want to dress their own on-road character: helmet, jersey, pants and bike. The look has to be identical on the 2D ride-along rider and the 3D road rider. A free starter set is open to all; the rest unlocks through lifetime ride time or distance, existing achievements, monthly challenge goals and a few new solo challenges. A hidden Roman set (centurion helm, breastplate, leg armour, a bike disguised as a war chariot) unlocks all at once when the rider types SPQR on the wardrobe screen. Only the rider's own character wears it; coaches and Sir Loin keep their looks.
 

@@ -15,6 +15,7 @@ import type { Raster } from './raster'
 import { hillsRoad, PX_PER_M, shapeSlope, type RoadShape } from './road'
 import { pedalFrame, spokeFrame, tiltStep, type CastKind, type SpriteCache } from './sprites'
 import type { WeatherNow } from './weather'
+import type { Look } from '../wardrobe'
 
 export interface CastInput {
   kind: CastKind
@@ -27,6 +28,8 @@ export interface CastInput {
   /** Art px a standing rider rises on the down stroke (0 under Reduce Motion). */
   bob?: number
   jerseyHue?: number
+  /** The rider's wardrobe; the rider wears it, nobody else. */
+  look?: Look
 }
 
 export interface SceneInput {
@@ -749,6 +752,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       tilt: tiltStep(shapeSlope(road, m)),
       standing: k.standing,
       jerseyHue: k.jerseyHue,
+      look: k.look,
     })
     shown.cast.push(castBox(k.kind, k.x, road.height(m), sprite, k.bob ?? 0))
     const bob = k.bob ?? 0

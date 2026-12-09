@@ -3,12 +3,12 @@ import { DEFAULT_OUTFIT, resolveLook } from './outfit'
 import { itemById } from './catalog'
 
 describe('resolveLook', () => {
-  it('dresses the default rider as the app always has', () => {
-    const look = resolveLook({}, '#77c3ff')
-    expect(look.helmet).toMatchObject({ shape: 'road', shell: '#f3f3f0', trim: '#77c3ff' })
-    expect(look.jersey).toMatchObject({ pattern: 'plain', base: '#77c3ff' })
-    expect(look.pants).toMatchObject({ pattern: 'bibs', base: '#17191e' })
-    expect(look.bike).toMatchObject({ frame: 'road', colour: '#1e2128', wheels: 'spoked' })
+  it('dresses the default rider as the Pixel Road always has', () => {
+    const look = resolveLook({}, '#1e59cd')
+    expect(look.helmet).toMatchObject({ shape: 'road', shell: '#f2f6fb', trim: '#77c3ff' })
+    expect(look.jersey).toMatchObject({ pattern: 'plain', base: '#1e59cd' })
+    expect(look.pants).toMatchObject({ pattern: 'bibs', base: '#2e3a5c' })
+    expect(look.bike).toMatchObject({ frame: 'road', colour: '#dfe5ee', wheels: 'spoked' })
   })
 
   it('takes the theme accent wherever an item asks for it', () => {

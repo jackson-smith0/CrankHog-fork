@@ -11,7 +11,7 @@ export const SLOTS: readonly Slot[] = ['helmet', 'jersey', 'pants', 'bike']
 export const ACCENT = 'accent'
 
 /** The rider's skin, the same on both riders (not part of the wardrobe). */
-export const SKIN = '#d6a483'
+export const SKIN = '#efb98f'
 /** Mitts, the same with every kit (bare hands under armour). */
 export const GLOVES = '#17191e'
 

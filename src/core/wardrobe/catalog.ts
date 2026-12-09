@@ -33,7 +33,8 @@ const item = <S extends Slot>(slot: S, name: string, label: string, look: LookOf
 })
 
 const helmets: WardrobeItem<'helmet'>[] = [
-  item('helmet', 'road-white', 'Road, white', { shape: 'road', shell: '#f3f3f0', trim: ACCENT }, FREE),
+  // the Pixel Road rider's own helmet: white with a côte d'azur stripe
+  item('helmet', 'road-white', 'Road, white', { shape: 'road', shell: '#f2f6fb', trim: '#77c3ff' }, FREE),
   item('helmet', 'road-black', 'Road, black', { shape: 'road', shell: '#1b1d22', trim: '#f3f3f0' }, FREE),
   item('helmet', 'aero', 'Aero', { shape: 'aero', shell: '#e8e8e4', trim: '#2456c9' }, { kind: 'hours', hours: 100 }),
   item('helmet', 'leather', 'Leather hairnet', { shape: 'leather', shell: '#6b3f22', trim: '#2a1a10' }, { kind: 'achievement', ids: ['ftp-test'] }),
@@ -57,7 +58,7 @@ const jerseys: WardrobeItem<'jersey'>[] = [
 
 const pants: WardrobeItem<'pants'>[] = [
   item('pants', 'bibs-black', 'Bibs, black', { pattern: 'bibs', base: '#17191e', trim: '#17191e', socks: '#f1f1ee' }, FREE),
-  item('pants', 'bibs-navy', 'Bibs, navy', { pattern: 'bibs', base: '#1b2a4a', trim: '#1b2a4a', socks: '#f1f1ee' }, FREE),
+  item('pants', 'bibs-navy', 'Bibs, navy', { pattern: 'bibs', base: '#2e3a5c', trim: '#2e3a5c', socks: '#f1f1ee' }, FREE),
   item('pants', 'panel', 'Side panel', { pattern: 'panel', base: '#17191e', trim: '#d7263d', socks: '#f1f1ee' }, { kind: 'hours', hours: 50 }),
   item('pants', 'tights', 'Tights', { pattern: 'tights', base: '#17191e', trim: '#3a3d44', socks: '#17191e' }, { kind: 'distance', km: 2500 }),
   item('pants', 'knickers', 'Knickers and argyles', { pattern: 'knickers', base: '#6b4a2e', trim: '#d7263d', socks: '#1f9d55' }, { kind: 'achievement', ids: ['early-bird', 'night-owl'] }),
@@ -67,7 +68,7 @@ const pants: WardrobeItem<'pants'>[] = [
 ]
 
 const bikes: WardrobeItem<'bike'>[] = [
-  item('bike', 'road', 'Road', { frame: 'road', colour: '#1e2128', trim: '#3a3d44', wheels: 'spoked' }, FREE),
+  item('bike', 'road', 'Road', { frame: 'road', colour: '#dfe5ee', trim: '#9aa6b8', wheels: 'spoked' }, FREE),
   item('bike', 'steel', 'Steel classic', { frame: 'steel', colour: '#2a5a8c', trim: '#c9ccd1', wheels: 'spoked' }, FREE),
   item('bike', 'aero', 'Aero', { frame: 'aero', colour: '#1b1d22', trim: '#d7263d', wheels: 'deep' }, { kind: 'distance', km: 5000 }),
   item('bike', 'track', 'Track', { frame: 'track', colour: '#f2f2ee', trim: '#1b1d22', wheels: 'deep' }, { kind: 'solo', id: 'journey' }),
