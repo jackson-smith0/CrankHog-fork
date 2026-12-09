@@ -1,4 +1,6 @@
 import type { Rider } from '@core/community/boards'
+import { PersonaAvatar } from '../../coach/PersonaAvatar'
+import { friendCoach } from '../../community/friend-coach'
 import { cn } from '../../ui/cn'
 
 /** "Ray Fitzgerald" → "RF". */
@@ -12,10 +14,13 @@ const initials = (name: string) =>
     .join('') || '?'
 
 /** A rider's face: their photo, or their initials. */
-export function RiderFace({ rider, size = 'md' }: { rider: Pick<Rider, 'name' | 'photo'>; size?: 'sm' | 'md' }) {
+export function RiderFace({ rider, size = 'md' }: { rider: Pick<Rider, 'name' | 'photo'>; size?: 'sm' | 'md' | 'lg' }) {
   return (
     <span
-      className={cn('grid shrink-0 place-items-center overflow-hidden rounded-full border border-accent bg-panel-2 font-display font-bold text-ink', size === 'sm' ? 'size-7 text-[10px]' : 'size-10 text-sm')}
+      className={cn(
+        'grid shrink-0 place-items-center overflow-hidden rounded-full border border-accent bg-panel-2 font-display font-bold text-ink',
+        size === 'sm' ? 'size-7 text-[10px]' : size === 'lg' ? 'size-20 text-2xl' : 'size-10 text-sm',
+      )}
       aria-hidden
     >
       {rider.photo ? <img src={rider.photo} alt="" className="size-full object-cover" /> : initials(rider.name)}
@@ -46,4 +51,9 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
       {children && <div className="mx-auto mt-2 max-w-md text-sm text-ink-dim">{children}</div>}
     </div>
   )
+}
+
+/** A friend's coach's face: their head or face, or a monogram where this build doesn't offer that coach. */
+export function FriendCoachAvatar({ coach }: { coach: { id: string; name: string } }) {
+  return <PersonaAvatar persona={friendCoach(coach).avatar} />
 }

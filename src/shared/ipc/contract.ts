@@ -9,6 +9,7 @@
 // a unit test keeps that list identical to the keys of `invoke`.
 import { z } from 'zod'
 import { hasBlockedWords } from '@core/community/filter'
+import { CARD_DB_BYTES, jsonbBytes } from '@core/community/profile-card'
 import { REPORT_NOTE_MAX } from '@core/community/safety'
 import { AppSettingsPatchSchema, AppSettingsSchema, DeviceRoleSchema, type AppSettings } from '../settings'
 import { RideCommandSchema, type LiveBroadcast, type RideCommand } from '../live'
@@ -224,15 +225,72 @@ const ActivityPushSchema = z.object({
   // the ride page (core/community/share.ts sharedRide): checked for size here, and by the database
   detail: z.record(z.string(), z.unknown()).nullable().refine((d) => d === null || JSON.stringify(d).length <= 250_000, 'ride page too big'),
   streamsPath: z.string().regex(/^community\/[A-Za-z0-9_.:-]{1,80}\.json\.gz$/).nullable(),
+  // Sir Loin's race, bridges, climbs, the coach's shout-out (core/community/extras.ts)
+  extras: z.record(z.string(), z.unknown()).nullable().optional().refine((x) => !x || JSON.stringify(x).length <= 16_000, 'ride extras too big'),
 })
 const Uuid = z.string().uuid()
+/** Something a rider writes for friends (a status, a cheer, a crew's name): no listed words. */
+const Said = (max: number) => z.string().trim().min(1).max(max).refine((b) => !hasBlockedWords(b), 'Community doesn’t allow one of the words in that.')
+const SocialMetricSchema = z.enum(['distance', 'time', 'climb', 'kj', 'tss', 'rides'])
+const DuelMetricSchema = z.enum(['distance', 'time', 'climb', 'kj', 'tss'])
+const Json = (max: number) => z.record(z.string(), z.unknown()).refine((x) => JSON.stringify(x).length <= max, 'too big')
 const ChallengeId = z.string().regex(/^\d{4}-\d{2}:[a-z0-9-]{1,40}$/)
 export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('profile') }),
   z.object({
     op: z.literal('saveProfile'),
-    profile: z.object({ displayName: z.string().min(1).max(40), photo: z.string().max(60_000).nullable(), ftpW: z.number().int().min(30).max(800).nullable(), weightKg: z.number().min(25).max(250).nullable(), shareRides: z.boolean() }),
+    profile: z.object({
+      displayName: z.string().min(1).max(40),
+      photo: z.string().max(60_000).nullable(),
+      ftpW: z.number().int().min(30).max(800).nullable(),
+      weightKg: z.number().min(25).max(250).nullable(),
+      shareRides: z.boolean(),
+      status: Said(80).nullable().optional(),
+      // the profile card (core/community/profile-card.ts): checked for size here as the database counts it, and by the database.
+      // Left out, the card in the cloud stays as it is.
+      card: z
+        .record(z.string(), z.unknown())
+        .refine((x) => jsonbBytes(x) <= CARD_DB_BYTES, 'profile card too big')
+        .nullable()
+        .optional(),
+    }),
   }),
+  z.object({ op: z.literal('setRiding'), on: z.boolean() }),
+  z.object({ op: z.literal('riderProfile'), userId: Uuid }),
+  z.object({ op: z.literal('friendsNow') }),
+  z.object({ op: z.literal('kudosCounts'), other: Uuid.optional() }),
+  z.object({ op: z.literal('react'), activityId: Uuid, kind: z.enum(['fire', 'strong', 'chapeau', 'hog']), on: z.boolean() }),
+  // duels, cheers and gifts between friends
+  z.object({ op: z.literal('duels') }),
+  z.object({ op: z.literal('startDuel'), opponent: Uuid, metric: DuelMetricSchema, startsAt: z.number(), endsAt: z.number() }),
+  z.object({ op: z.literal('answerDuel'), id: Uuid, accept: z.boolean() }),
+  z.object({ op: z.literal('cancelDuel'), id: Uuid }),
+  z.object({ op: z.literal('duelScores'), ids: z.array(Uuid).max(300) }),
+  z.object({ op: z.literal('cheers') }),
+  z.object({ op: z.literal('sendCheer'), to: Uuid, raceOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), raceName: z.string().max(80).nullable(), body: Said(280) }),
+  z.object({ op: z.literal('deleteCheer'), id: Uuid }),
+  z.object({ op: z.literal('gifts') }),
+  z.object({ op: z.literal('sendGift'), to: Uuid, workout: Json(128_000), name: z.string().trim().min(1).max(120), note: Said(280).nullable() }),
+  z.object({ op: z.literal('answerGift'), id: Uuid, accept: z.boolean() }),
+  z.object({ op: z.literal('deleteGift'), id: Uuid }),
+  // crews and custom challenges
+  z.object({ op: z.literal('crews') }),
+  z.object({ op: z.literal('createCrew'), name: Said(40) }),
+  z.object({ op: z.literal('inviteToCrew'), crew: Uuid, user: Uuid }),
+  z.object({ op: z.literal('answerCrew'), crew: Uuid, accept: z.boolean() }),
+  z.object({ op: z.literal('leaveCrew'), crew: Uuid }),
+  z.object({ op: z.literal('renameCrew'), crew: Uuid, name: Said(40) }),
+  z.object({ op: z.literal('setCrewJourney'), crew: Uuid, courseId: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable() }),
+  z.object({ op: z.literal('deleteCrew'), crew: Uuid }),
+  z.object({ op: z.literal('crewBoard'), crew: Uuid, from: z.number(), to: z.number() }),
+  z.object({ op: z.literal('challenges') }),
+  z.object({
+    op: z.literal('createChallenge'),
+    challenge: z.object({ title: Said(60), metric: SocialMetricSchema, goal: z.number().positive().max(1e8), startsAt: z.number(), endsAt: z.number(), invite: z.array(Uuid).max(30) }),
+  }),
+  z.object({ op: z.literal('answerChallenge'), id: Uuid, join: z.boolean() }),
+  z.object({ op: z.literal('deleteChallenge'), id: Uuid }),
+  z.object({ op: z.literal('challengeBoard'), id: Uuid }),
   z.object({ op: z.literal('friends') }),
   z.object({ op: z.literal('addFriend'), who: z.string().min(1).max(320) }),
   z.object({ op: z.literal('answerFriend'), from: Uuid, accept: z.boolean() }),
@@ -255,7 +313,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   // reporting and blocking (core/community/safety.ts)
   z.object({
     op: z.literal('report'),
-    kind: z.enum(['ride', 'comment', 'rider']),
+    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge']),
     targetId: Uuid,
     reason: z.enum(['offensive', 'harassment', 'sexual', 'spam', 'other']),
     note: z.string().trim().max(REPORT_NOTE_MAX).nullable(),
@@ -527,7 +585,7 @@ export const invoke = {
   },
   'ai.models': { req: z.object({ provider: AiProviderSchema }), res: z.object({ models: z.array(z.string()), error: z.string().optional() }) },
   'ai.complete': {
-    req: z.object({ purpose: z.enum(['live-line', 'ride-title']), input: z.string().max(20_000) }),
+    req: z.object({ purpose: z.enum(['live-line', 'ride-title', 'shout-out']), input: z.string().max(20_000) }),
     res: AiResultSchema,
   },
   'ai.structured': {

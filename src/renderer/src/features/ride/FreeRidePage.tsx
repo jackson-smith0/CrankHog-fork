@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, Minus, Plus } from 'lucide-react'
 import type { Desired } from '@core/control/trainer-controller'
+import { SLOPE_STEP } from '@core/ride/slope-step'
 import type { TrainerMode } from '@shared/live'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
@@ -19,6 +20,7 @@ import { WhereTo } from '../journeys/WhereTo'
 import { GuardBanner } from './GuardBanner'
 import { CueBanner } from './CueBanner'
 import { FtpResultCard } from './FtpResultCard'
+import { FriendGhostReadout } from './FriendGhostReadout'
 import { SavedRideCard } from './SavedRideCard'
 import { chooseRide } from './setup'
 
@@ -41,7 +43,7 @@ const MODE_OPTIONS = [
 const STEP: Record<Mode, { small: number; big: number; unit: string; min: number; max: number; decimals: number }> = {
   erg: { small: 5, big: 25, unit: 'W', min: 0, max: 1500, decimals: 0 },
   resistance: { small: 1, big: 5, unit: '%', min: 0, max: 100, decimals: 0 },
-  sim: { small: 0.5, big: 2, unit: '%', min: -15, max: 20, decimals: 1 },
+  sim: { ...SLOPE_STEP, unit: '%', min: -15, max: 20, decimals: 1 },
   hr: { small: 1, big: 5, unit: 'bpm', min: 90, max: 190, decimals: 0 },
 }
 
@@ -152,6 +154,7 @@ export function FreeRidePage() {
       <div className="mb-4 space-y-3">
         <CueBanner />
         <RideViews />
+        <FriendGhostReadout />
         <FtpResultCard />
         <SavedRideCard />
         <RecordingBar />

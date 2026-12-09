@@ -148,12 +148,12 @@ test.describe('with the natural voices downloaded', () => {
       // and no Mac voice stood in for it
       expect(await page.evaluate(() => (window as unknown as { macSpoke: string[] }).macSpoke)).toEqual([])
 
-      // on a ride, the coach's lines go the same way
+      // on a ride, the coach's lines go the same way: a caricature coach says them in the banner over the Pixel Road
       await openFreeRide(page)
       await page.getByTestId('start-ride').click()
-      await expect(page.getByTestId('ride-along-bubble')).not.toHaveText(/^\s*$/, { timeout: 15_000 })
+      await expect(page.getByTestId('cue').getByRole('img', { name: /Bibi, riding a bike/ })).toBeVisible({ timeout: 15_000 })
       await expect
-        .poll(() => page.evaluate(() => Number(document.querySelector('[data-testid="ride-along-coach"] [data-testid="coach-toon"] [data-part="jaw"]')?.getAttribute('y'))), {
+        .poll(() => page.evaluate(() => Number(document.querySelector('[data-testid="cue"] [data-testid="coach-toon"] [data-part="jaw"]')?.getAttribute('y'))), {
           timeout: 10_000,
           intervals: [30],
         })

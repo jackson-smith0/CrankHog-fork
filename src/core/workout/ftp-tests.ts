@@ -58,9 +58,18 @@ const twentyMinWarmup = (): Segment[] => [
   { kind: 'steady', durationS: 300, power: ftp(0.5), label: 'Easy' },
 ]
 
+/** ERG off; as an FTP-test effort it rides a climb (see WorkoutPlan). */
+const twentyMinEffort = (): Segment => ({
+  kind: 'freeride',
+  durationS: 1200,
+  flatRoad: true,
+  label: TWENTY_MIN_EFFORT_LABEL,
+  text: structuredClone(TWENTY_MIN_CUES),
+})
+
 const twentyMinFinish = (): Segment[] => [
   { kind: 'steady', durationS: 600, power: range(0.5, 0.55), label: 'Recover' },
-  { kind: 'freeride', durationS: 1200, flatRoad: true, label: TWENTY_MIN_EFFORT_LABEL, text: structuredClone(TWENTY_MIN_CUES) },
+  twentyMinEffort(),
   {
     kind: 'ramp',
     role: 'cooldown',
@@ -119,6 +128,47 @@ export const FTP_TEST_20MIN_GUIDED: Workout = {
     },
     { kind: 'steady', durationS: 120, power: ftp(1.2), label: 'Blowout' },
     ...twentyMinFinish(),
+  ],
+}
+
+const SLOPE_WARMUP_CUES: TextEvent[] = [
+  { offsetS: 0, message: 'Fifteen minutes easy on a flat road. ERG stays off the whole test, so the slope is your gears; take it down if this feels hard.' },
+  { offsetS: 300, message: 'Five minutes in. Pick up the pace a little, still easy enough to talk.' },
+  { offsetS: 540, message: 'Spin faster for a minute, about as hard as the test will feel.' },
+  { offsetS: 600, message: 'Ease off for a minute.' },
+  { offsetS: 660, message: 'One more fast minute.' },
+  { offsetS: 720, message: 'Easy now until the test. Breathe and spin.' },
+  {
+    offsetS: 840,
+    message: 'One minute to the test. The road tilts up to 3 %. If that will be too much for twenty minutes, take it down a step or two.',
+  },
+]
+
+/**
+ * The 20-minute test with ERG off from start to finish (40 min), for a trainer the rider can't shift,
+ * like one with a Zwift Cog: the slope does the job of gears. A flat road for the warm-up and the
+ * cool-down, the usual climb for the effort; the rider's ↑/↓ on each road is kept for the rest of the ride.
+ */
+export const FTP_TEST_20MIN_SLOPE: Workout = {
+  id: 'builtin:ftp-test-20min-slope',
+  name: 'FTP Test: 20 Minutes (Slope)',
+  author: 'CrankHog',
+  description:
+    "The 20-minute test with ERG off the whole way, for a trainer you can't shift, like one with a Zwift Cog: the slope is your gears, and ↑/↓ change it. Fifteen minutes on a flat road, twenty on a 3 % climb, five back on the flat. FTP is 95 % of your 20-minute average.",
+  tags: ['test', 'ftp'],
+  sportType: 'bike',
+  source: 'builtin',
+  ftpTest: twentyMinSpec(),
+  segments: [
+    { kind: 'freeride', durationS: 900, flatRoad: true, label: 'Warm-up', text: structuredClone(SLOPE_WARMUP_CUES) },
+    twentyMinEffort(),
+    {
+      kind: 'freeride',
+      durationS: 300,
+      flatRoad: true,
+      label: 'Cool-down',
+      text: [{ offsetS: 0, message: 'Done. Spin easy on the flat; your result is on the next screen.' }],
+    },
   ],
 }
 
@@ -241,7 +291,7 @@ export function rampTest(opts: RampTestOptions = {}): Workout {
 }
 
 /** Every built-in FTP test, with the ramp test in its default (fixed-watt) form. */
-export const FTP_TESTS: readonly Workout[] = [FTP_TEST_20MIN, FTP_TEST_20MIN_GUIDED, EIGHT_MIN_TEST, rampTest()]
+export const FTP_TESTS: readonly Workout[] = [FTP_TEST_20MIN, FTP_TEST_20MIN_GUIDED, FTP_TEST_20MIN_SLOPE, EIGHT_MIN_TEST, rampTest()]
 
 // --- analysis -------------------------------------------------------------------
 

@@ -125,8 +125,10 @@ export class UploadOutbox {
       item.activityId = activityId
       item.lastError = undefined
     } catch (e) {
-      const retryable = e instanceof HttpError ? e.retryable : true
-      item.lastError = e instanceof Error ? e.message : String(e)
+      // a FIT file that isn't there won't turn up by waiting (an old ride sent from History, a file deleted by hand)
+      const missing = (e as { code?: unknown } | null)?.code === 'ENOENT'
+      const retryable = e instanceof HttpError ? e.retryable : !missing
+      item.lastError = missing ? `The FIT file isn’t in the export folder any more (${item.fileName}).` : e instanceof Error ? e.message : String(e)
       if (retryable && item.attempts < MAX_ATTEMPTS) {
         item.status = 'queued'
         item.nextAttemptAt = this.now() + backoffMs(item.attempts - 1, e instanceof HttpError ? e.retryAfterS : null)

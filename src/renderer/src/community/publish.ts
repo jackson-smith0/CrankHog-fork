@@ -34,6 +34,8 @@ export async function publishCommunity(deps: {
   blobs: ChartBlobs
   profile: () => Promise<ProfilePush>
   prefs?: () => SharePrefs
+  /** Whether the coach's shout-outs go with rides (Settings → Community). */
+  shoutouts?: () => boolean
   now?: () => number
 }): Promise<PublishResult> {
   const { db, client, blobs } = deps
@@ -44,10 +46,18 @@ export async function publishCommunity(deps: {
 
   // the profile first: a ride needs its rider
   const profile = await deps.profile()
-  const ph = hashValue(profile)
+  // the card is worked out afresh each time: only a change in what it says sends it again
+  const ph = hashValue(profile.card ? { ...profile, card: { ...profile.card, updatedAt: 0 } } : profile)
   if (state.get('profile')?.hash !== ph) {
-    await client.saveProfile(profile)
-    next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
+    try {
+      await client.saveProfile(profile)
+      next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
+    } catch (e) {
+      // a card the cloud won't take (too big, say) mustn't keep the rides back: the rest of the profile goes up,
+      // the card already there stays, and the new one is tried again next time (no hash saved)
+      if (!profile.card) throw e
+      await client.saveProfile({ ...profile, card: undefined })
+    }
   }
 
   const rides = await db.rides.toArray()
@@ -55,7 +65,7 @@ export async function publishCommunity(deps: {
   const dropCharts: string[] = []
   for (const ride of rides) {
     if (!shouldShare(ride, now)) continue
-    const shared = activityFromRide(ride, null, prefs)
+    const shared = activityFromRide(ride, null, prefs, { shoutouts: deps.shoutouts?.() ?? true })
     const h = hashValue({ shared, charts: prefs.charts, heartRate: prefs.heartRate })
     const key = RIDE + ride.id
     if (state.get(key)?.hash === h) continue

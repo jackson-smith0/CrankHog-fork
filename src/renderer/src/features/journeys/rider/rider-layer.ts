@@ -4,6 +4,7 @@ import { MercatorCoordinate, type CustomLayerInterface, type Map as MapLibre, ty
 import type { RoutePoint } from '@core/routes/model'
 import { bridgeAt, type Bridge } from '@core/journeys/course'
 import { headingAt, pointAt } from '@core/journeys/map'
+import type { Look } from '@core/wardrobe'
 import { buildBridge, suspended, towersFrom, type BridgeRoad, type BuiltBridge, type Tower } from './bridges'
 import { buildingMaterials, buildTown, FACADES, footprintsIn, nearBuildings, type Footprint } from './buildings'
 import { disposeTree } from './dispose'
@@ -164,7 +165,8 @@ const hash = (n: number) => {
 
 export function riderLayer(
   points: readonly RoutePoint[],
-  kits: { rider: Kit; coach: Kit },
+  /** The rider's and coach's kits; the rider wears `look` (their wardrobe) when given. */
+  kits: { rider: Kit; coach: Kit; look?: Look },
   /** The coach's photo heads, for the coaches drawn from photos; the others ride in their kit's colours. */
   coachHeads: { personaId: string; heads: readonly ToonHead[] } | null = null,
   journey: RiderLayerRoad = { bridges: [], deckAt: () => 0, stripeAt: () => '#8d887c' },
@@ -312,7 +314,7 @@ export function riderLayer(
 
   // taken off the map: a rig still being built is freed as soon as it's done
   let removed = false
-  RiderRig.create(kits.rider)
+  RiderRig.create(kits.rider, kits.look)
     .then((r) => {
       if (removed) return r.dispose()
       rider = r

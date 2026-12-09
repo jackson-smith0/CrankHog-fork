@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CheckCircle2, Copy, ExternalLink, FolderOpen, X } from 'lucide-react'
 import { uploadSkipText } from '@core/ride/upload-policy'
 import type { SavedMoment } from '../../moments/store'
@@ -8,6 +8,8 @@ import { rideStore, useRide } from '../../stores/ride'
 import { Button } from '../../ui/Button'
 import { formatDuration } from '../../ui/format'
 import { RideLevelsLine } from '../progression/RideLevels'
+import { useUpload } from '../history/use-upload'
+import { WardrobeUnlocksLine } from '../wardrobe/WardrobeUnlocksLine'
 
 /** Shown after a ride is saved: the headline numbers and what happened to the file. */
 export function SavedRideCard() {
@@ -60,6 +62,7 @@ export function SavedRideCard() {
         {s.simulated && <span className="text-accent">Simulated: not uploaded or counted in fitness or levels.</span>}
       </div>
       {!s.simulated && <RideLevelsLine rideId={s.id} />}
+      {!s.simulated && <WardrobeUnlocksLine rideId={s.id} />}
       {saved.journey && <SavedJourneyLine j={saved.journey} />}
       {uploadSkipText(saved.stravaSkip) && (
         <p className="mt-2 text-sm text-ink-dim" data-testid="strava-skip">
@@ -136,17 +139,6 @@ function Moments({ rideId, moments }: { rideId: string; moments: SavedMoment[] }
 
 /** The Strava activity this ride became, once its upload finishes. */
 function useStravaActivity(rideId: string): string | null {
-  const [id, setId] = useState<string | null>(null)
-  useEffect(() => {
-    const done = (items: { rideId: string; provider: string; status: string; activityId?: string }[]) => {
-      const hit = items.find((i) => i.rideId === rideId && i.provider === 'strava' && i.status === 'done' && i.activityId)
-      if (hit?.activityId) setId(hit.activityId)
-    }
-    void bridge()
-      .invoke('uploads.list', {})
-      .then((r) => done(r.items))
-      .catch(() => undefined)
-    return bridge().on('uploads.changed', (item) => done([item]))
-  }, [rideId])
-  return id
+  const item = useUpload(rideId, 'strava')
+  return item?.status === 'done' ? (item.activityId ?? null) : null
 }

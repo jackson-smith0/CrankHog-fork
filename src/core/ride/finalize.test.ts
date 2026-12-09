@@ -73,4 +73,10 @@ describe('finalizeRide', () => {
     expect(fin.summary.elapsedS).toBe(records.length + 25 * 60)
     expect(fin.fit).toBeNull()
   })
+
+  it('keeps the ride’s extras, and has no extras key when there are none', () => {
+    const extras = { journey: { courseId: 'ventoux', fromM: 0, toM: 9000 }, bridges: 1 }
+    expect(finalizeRide(input(morning(), { extras })).summary.extras).toEqual(extras)
+    expect('extras' in finalizeRide(input(morning())).summary).toBe(false)
+  })
 })

@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react'
-import type { ErgOffDesired } from '@core/ride/plan'
+import { shownTargetW, type ErgOffDesired } from '@core/ride/plan'
+import { SLOPE_STEP } from '@core/ride/slope-step'
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronsRight, Minus, Plus, RotateCcw, TimerReset, Trophy } from 'lucide-react'
 import { WorkoutChart } from '../../charts/WorkoutChart'
+import { dialogOpen } from '../../app/hotkeys'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
 import { useRide } from '../../stores/ride'
@@ -15,6 +17,7 @@ import { HudGrid } from '../../hud/HudGrid'
 import { RideViews } from './RideViews'
 import { GuardBanner } from './GuardBanner'
 import { CueBanner } from './CueBanner'
+import { FriendGhostReadout } from './FriendGhostReadout'
 import { NowPlaying } from './NowPlaying'
 import { RecordingBar } from './RecordingBar'
 import { RescueBanner } from './RescueBanner'
@@ -27,7 +30,10 @@ const MODES = [
   { value: 'resistance' as const, label: 'Level', hint: 'Fixed resistance: you make the watts (↑/↓ to change)' },
   { value: 'sim' as const, label: 'Slope', hint: 'A virtual gradient: shift gears to hit the targets' },
 ]
-const NUDGE: Record<Level, { small: number; unit: string }> = { resistance: { small: 5, unit: '%' }, sim: { small: 0.5, unit: '%' } }
+const NUDGE: Record<Level, { small: number; big: number; unit: string }> = {
+  resistance: { small: 5, big: 20, unit: '%' },
+  sim: { ...SLOPE_STEP, unit: '%' },
+}
 
 /** The rider's level or slope, else the road under an ERG-off step; null while ERG holds a target. */
 const levelOf = (plan: { manual?: ErgOffDesired | null; road?: ErgOffDesired | null } | null): ErgOffDesired | null => plan?.manual ?? plan?.road ?? null
@@ -65,6 +71,7 @@ export function WorkoutRideView() {
       <GuardBanner />
       <CueBanner />
       <RideViews />
+      <FriendGhostReadout />
       <RescueBanner />
       <FinishedBanner />
 
@@ -154,10 +161,10 @@ function IntervalTile() {
   )
 }
 
-/** The live power, big, with the target it should match underneath. */
+/** The live power, big, with the target it should match underneath (none in an FTP-test effort with ERG off: the effort tile has its pace). */
 function PowerTile() {
   const p3 = useLive((f) => f.power3s)
-  const target = useRide((s) => s.plan?.targetW ?? null)
+  const target = useRide((s) => shownTargetW(s.plan))
   const range = useRide((s) => s.plan?.targetRangeW ?? null)
   const ftpW = useRide((s) => s.workout?.plan.ftpW ?? 0)
   const effort = useRide((s) => !!s.plan?.effort)
@@ -285,19 +292,19 @@ function FinishedBanner() {
   )
 }
 
-/** Workout keys: Tab skip, B back, E extend, ↑/↓ intensity (or level/slope), M cycles mode. */
+/** Workout keys: Tab skip, B back, E extend, ↑/↓ intensity (or level/slope), M cycles mode. None while a dialog is open. */
 function useWorkoutHotkeys(mode: Mode, level: Level | null) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target
-      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey) return
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey || dialogOpen()) return
       const big = e.shiftKey
       if (e.key === 'Tab') command({ type: 'skip' })
       else if (e.key === 'b' || e.key === 'B') command({ type: 'back' })
       else if (e.key === 'e' || e.key === 'E') command({ type: 'extend', seconds: 30 })
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         const sign = e.key === 'ArrowUp' ? 1 : -1
-        if (level) command({ type: 'nudge', delta: sign * NUDGE[level].small * (big ? 4 : 1) })
+        if (level) command({ type: 'nudge', delta: sign * (big ? NUDGE[level].big : NUDGE[level].small) })
         else command({ type: 'intensity', deltaPct: sign * (big ? 5 : 1) })
       } else if (e.key === 'm' || e.key === 'M') {
         const order: Mode[] = ['erg', 'resistance', 'sim']

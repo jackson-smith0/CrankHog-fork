@@ -25,6 +25,15 @@ export function coachVoiceNow(): string {
   return coachVoice(coachPack(c.personaId), { spice: c.spice, profanity: c.profanity }, { instructions: customCoach(c.personaId)?.instructions, notes: c.notes })
 }
 
+/**
+ * The coach's voice for something friends will read (the shout-out on a shared ride): persona, spice, language and
+ * a custom coach's master prompt, never the rider's notes for every coach, which are private.
+ */
+export function coachVoiceForFriends(): string {
+  const c = settingsStore.getState().coach
+  return coachVoice(coachPack(c.personaId), { spice: c.spice, profanity: c.profanity }, { instructions: customCoach(c.personaId)?.instructions })
+}
+
 /** Settings that change what the coach would write, for telling when a cached text is stale. */
 export function coachVoiceKey(): string {
   const c = settingsStore.getState().coach

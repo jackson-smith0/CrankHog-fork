@@ -14,7 +14,7 @@ import { planPull, planPush, stateAfterPull, maxRev, type HeldDelete, type Local
 import { INLINE_MAX_CHARS, KIND, PULL_PAGE, PUSH_BATCH, RIDER_SETTINGS_KEY, blobPathFor, dbKind, recordId, tableOfKind, type CloudRecord, type RecordPush } from '@core/cloud/records'
 import type { RideStreams } from '@core/ride/streams'
 import type { AppSettings, AppSettingsPatch } from '@shared/settings'
-import { deviceSettings, joinRiderSettings, riderSettings } from '@shared/settings-sync'
+import { RIDER_SETTINGS_VERSION, deviceSettings, joinRiderSettings, lacksSettings, recordSettings, recordVersion, riderRecord, riderSettings } from '@shared/settings-sync'
 import { completeActivity, type CrankHogDb, type OtherActivity, type SyncStateRow } from '../db/db'
 import { decodeStreams, encodeStreams, typedReplacer, typedReviver } from '../db/backup'
 
@@ -84,7 +84,14 @@ export class DataSync {
     private readonly settings: SettingsAccess,
     private readonly deviceId: () => string,
     private readonly now: () => number = Date.now,
+    /** The shape of the rider settings this version sends (a test plays other versions). */
+    private readonly settingsVersion = RIDER_SETTINGS_VERSION,
   ) {}
+
+  /** This device's rider settings as the account's copy holds them. */
+  private riderRecord(): Record<string, unknown> {
+    return riderRecord(this.settings.get(), this.settingsVersion)
+  }
 
   private table(name: string) {
     return this.db.table<Row, unknown>(name)
@@ -246,7 +253,7 @@ export class DataSync {
     const state = await this.stateFor([id])
     if (!state.has(id) && !r.deleted && r.data) {
       // the first time this device meets the account's settings: merged, never replaced (joinRiderSettings says why)
-      const { settings, kept } = joinRiderSettings(this.settings.get(), r.data as AppSettingsPatch)
+      const { settings, kept } = joinRiderSettings(this.settings.get(), recordSettings(r.data))
       try {
         await this.settings.patch(settings)
       } catch (e) {
@@ -263,21 +270,33 @@ export class DataSync {
     const touched = await this.meta('settingsTouched')
     const [d] = planPull({
       remote: [r],
-      local: () => ({ hash: hashValue(riderSettings(this.settings.get())), changedAt: touched }),
+      local: () => ({ hash: hashValue(this.riderRecord()), changedAt: touched }),
       state,
       deviceId: this.deviceId(),
     })
     if (!d) return 0
     if (d.action === 'put') {
       try {
-        await this.settings.patch(r.data as AppSettingsPatch)
+        await this.settings.patch(recordSettings(r.data))
       } catch (e) {
         console.warn('[cloud] settings from another device were not applied', e)
         return 0
       }
     }
-    const st = stateAfterPull(d, hashValue(riderSettings(this.settings.get())), state.get(id))
-    if (st) await this.db.syncState.put(st)
+    const st = stateAfterPull(d, hashValue(this.riderRecord()), state.get(id))
+    const older = recordVersion(r.data) < this.settingsVersion
+    if (st && d.action === 'put' && older && lacksSettings(recordSettings(r.data), riderSettings(this.settings.get()))) {
+      // An older CrankHog's copy lacks a setting this device kept through the merge (its schema leaves out what it
+      // doesn't know, the wardrobe say). Recorded as the account's hash, the merge goes up on the next push; otherwise
+      // new devices never get that setting. It's the account's copy plus what that can't hold, so nothing in it is
+      // newer: stamped just after the account's copy, the server takes it, and an edit the older device made since
+      // (later than that) still wins when it comes up.
+      // The limit, accepted (docs/CLOUD.md): what goes back is this device's value, which may be stale. A device that
+      // slept through a newer value from another device and wakes to an older version's copy puts its old value back.
+      // Only an older version's push sets that up, and it only takes the setting back to an earlier choice.
+      await this.touchSettings(r.changedAt + 1)
+      await this.db.syncState.put({ ...st, hash: r.hash ?? '' })
+    } else if (st) await this.db.syncState.put(st)
     return d.action === 'put' ? 1 : 0
   }
 
@@ -385,7 +404,7 @@ export class DataSync {
     const now = this.now()
     const touched = (await this.meta('settingsTouched')) || now
     const items = [
-      { kind: KIND.settings, key: RIDER_SETTINGS_KEY, data: riderSettings(s), changedAt: touched },
+      { kind: KIND.settings, key: RIDER_SETTINGS_KEY, data: riderRecord(s, this.settingsVersion), changedAt: touched },
       { kind: KIND.device, key: device, data: deviceSettings(s), changedAt: now },
     ]
     const state = await this.stateFor(items.map((i) => recordId(i.kind, i.key)))

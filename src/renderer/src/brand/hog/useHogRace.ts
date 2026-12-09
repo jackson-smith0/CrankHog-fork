@@ -1,6 +1,6 @@
 // The race against Sir Loin, for whichever ride screen is on.
 //
-// One race for the whole app, like the coach ride-along's, so switching views
+// One race for the whole app, like the coach's (coach/ride-along/race.ts), so switching views
 // or folding a panel doesn't reset who's ahead. It's advanced by whoever is on
 // screen and started over for every new ride.
 //

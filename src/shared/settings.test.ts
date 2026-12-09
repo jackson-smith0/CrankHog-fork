@@ -127,3 +127,59 @@ describe('countdown beeps', () => {
     expect(AppSettingsPatchSchema.safeParse({ beeps: { volume: 1.5 } }).success).toBe(false)
   })
 })
+
+describe('the wardrobe setting', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `jersey.seen-${i}`)
+
+  it('drops what this version can not hold, field by field, and keeps the rest of the settings on load', () => {
+    const stored = {
+      units: 'metric',
+      coach: { personaId: 'zen' },
+      wardrobe: { outfit: { helmet: `helmet.${'x'.repeat(50)}`, jersey: 'jersey.hoops' }, secrets: ['spqr', 'y'.repeat(40), 7], seen: ids(250) },
+    }
+    const parsed = AppSettingsSchema.safeParse(migrateStoredSettings(stored))
+    expect(parsed.success).toBe(true)
+    const s = parsed.data!
+    expect(s.units).toBe('metric')
+    expect(s.coach.personaId).toBe('zen')
+    expect(s.wardrobe.outfit).toEqual({ ...DEFAULT_SETTINGS.wardrobe.outfit, jersey: 'jersey.hoops' })
+    expect(s.wardrobe.secrets).toEqual(['spqr'])
+    expect(s.wardrobe.seen).toEqual(ids(250).slice(-200))
+  })
+
+  it('falls back to the defaults for a wardrobe that is not one at all', () => {
+    const parsed = AppSettingsSchema.safeParse(migrateStoredSettings({ units: 'metric', wardrobe: 'a hat' }))
+    expect(parsed.success).toBe(true)
+    expect(parsed.data!.units).toBe('metric')
+    expect(parsed.data!.wardrobe).toEqual(DEFAULT_SETTINGS.wardrobe)
+  })
+
+  it("never lets one bad value reject a patch of the rider's settings, nor reset what is there", () => {
+    const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { outfit, secrets: ['spqr'], seen: ['jersey.hoops'] } })
+    // a secrets list that isn't one, and seen ids this version can't hold: each left out of the patch, the rest goes in
+    const patch = AppSettingsPatchSchema.parse({ units: 'metric', wardrobe: { secrets: 'spqr', seen: ['jersey.hoops', 'z'.repeat(41)], outfit: { ...outfit, jersey: 'jersey.sash' } } })
+    const next = mergeSettings(current, patch)
+    expect(next.units).toBe('metric')
+    expect(next.wardrobe).toEqual({ outfit: { ...outfit, jersey: 'jersey.sash' }, secrets: ['spqr'], seen: ['jersey.hoops'] })
+    const odd = AppSettingsPatchSchema.parse({ speedUnit: 'kmh', wardrobe: 42 })
+    expect(mergeSettings(current, odd)).toEqual({ ...current, speedUnit: 'kmh' })
+  })
+
+  it('leaves a bad outfit or a list too long out of a patch, never replacing what the rider has', () => {
+    const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { outfit, secrets: ['spqr'] } })
+    const patch = AppSettingsPatchSchema.parse({
+      wardrobe: { outfit: { ...outfit, helmet: `helmet.${'x'.repeat(40)}`, jersey: 'jersey.sash' }, secrets: Array.from({ length: 9 }, (_, i) => `s${i}`) },
+    })
+    expect(patch).toEqual({ wardrobe: {} })
+    expect(mergeSettings(current, patch).wardrobe).toEqual(current.wardrobe)
+  })
+
+  it('takes one field of the wardrobe without touching the others', () => {
+    const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { outfit, secrets: ['spqr'] } })
+    const next = mergeSettings(current, AppSettingsPatchSchema.parse({ wardrobe: { seen: ['jersey.hoops'] } }))
+    expect(next.wardrobe).toEqual({ outfit, secrets: ['spqr'], seen: ['jersey.hoops'] })
+  })
+})

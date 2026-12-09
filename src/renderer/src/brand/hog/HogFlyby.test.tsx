@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FIRST_PASS_S } from '@core/mascot/hog'
 import { STUNTS, stuntWeights, type HogContext } from '@core/mascot/stunts'
 import { HogFlyby } from './HogFlyby'
-import { HogVerge } from './HogVerge'
 
 afterEach(() => {
   cleanup()
@@ -73,21 +72,3 @@ describe('Sir Loin coming past on a route', () => {
   })
 })
 
-describe('Sir Loin trotting the verge', () => {
-  it('turns up, eventually, and says nothing', () => {
-    reduceMotion(false)
-    const { rerender } = render(<HogVerge elapsedS={0} moving />)
-    rerender(<HogVerge elapsedS={600} moving />)
-    const trot = screen.getByTestId('hog-verge')
-    expect(trot).not.toBeNull()
-    // he's scenery here: hidden from screen readers, no line of his own
-    expect(trot.getAttribute('aria-hidden')).toBe('true')
-  })
-
-  it('does not appear at all under Reduce Motion', () => {
-    reduceMotion(true)
-    const { rerender } = render(<HogVerge elapsedS={0} moving />)
-    rerender(<HogVerge elapsedS={600} moving />)
-    expect(screen.queryByTestId('hog-verge')).toBeNull()
-  })
-})

@@ -5,11 +5,13 @@
 import { MIN_RIDE_S, finalizeRide, type FinalizeInput } from '@core/ride/finalize'
 import { parseJournal } from '@core/ride/journal'
 import type { RideSummary } from '@core/ride/types'
-import { MIN_UPLOAD_S, uploadSkipReason, type UploadSkip } from '@core/ride/upload-policy'
+import { normalizeRide } from '@core/ride/normalize'
+import { MIN_UPLOAD_S, STRAVA_BACKFILL_DAYS, stravaBackfill, uploadSkipReason, type UploadSkip } from '@core/ride/upload-policy'
 import { uploadDescription } from '@core/ride/upload-text'
 import type { Journey } from '@core/journeys/progress'
 import type { SavedJourney } from '../journeys/ride'
 import type { SavedMoment } from '../moments/store'
+import type { InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { bridge } from '../platform/bridge'
 import { settingsStore } from '../stores/settings'
 import { db } from './db'
@@ -52,18 +54,10 @@ export async function saveFinishedRide(
   // Auto-upload to intervals.icu is on from the start, but only a rider who saved a key has anywhere to send it.
   const intervalsConfigured = auto.intervals ? await bridge().invoke('intervals.status', {}).then((st) => st.configured, () => false) : false
   if (fitPath && !fin.summary.simulated && fin.summary.movingS >= MIN_UPLOAD_S) {
-    const { text, stats } = settingsStore.getState().rideDescription
-    const description = uploadDescription({ text, stats, numbers: fin.summary, extra: descriptionExtra })
+    const description = rideUploadDescription(fin.summary, descriptionExtra)
     for (const provider of ['strava', 'intervals'] as const) {
       if (!auto[provider] || (provider === 'strava' && stravaSkip !== null) || (provider === 'intervals' && !intervalsConfigured)) continue
-      await bridge().invoke('uploads.enqueue', {
-        rideId: fin.summary.id,
-        provider,
-        fitPath,
-        fileName: fin.summary.fit!.fileName,
-        name: [...fin.summary.name].slice(0, 200).join(''),
-        description: description.slice(0, 5000),
-      })
+      await bridge().invoke('uploads.enqueue', uploadRequest(fin.summary, provider, fitPath, description))
       uploads.push(provider)
       fin.summary.uploads = { ...fin.summary.uploads, [provider]: { status: 'queued', at: Date.now() } }
     }
@@ -75,6 +69,66 @@ export async function saveFinishedRide(
   })
   await bridge().invoke('journal.remove', { rideId: input.rideId }).catch(() => undefined)
   return { summary: fin.summary, fitPath, uploads, stravaSkip }
+}
+
+/** The description under an uploaded ride, from the rider's text in Settings → Integrations. */
+function rideUploadDescription(ride: RideSummary, extra?: string): string {
+  const { text, stats } = settingsStore.getState().rideDescription
+  return uploadDescription({ text, stats, numbers: ride, extra })
+}
+
+/** What goes in the upload queue for a ride; the external id main gives it, `freegaz-<rideId>`, is what keeps Strava from taking it twice. */
+function uploadRequest(ride: RideSummary, provider: 'strava' | 'intervals', fitPath: string, description: string): InvokeReq<'uploads.enqueue'> {
+  return {
+    rideId: ride.id,
+    provider,
+    fitPath,
+    fileName: ride.fit?.fileName ?? fitPath.split('/').pop()!,
+    name: [...ride.name].slice(0, 200).join(''),
+    description: description.slice(0, 5000),
+  }
+}
+
+/**
+ * Sends a saved ride to Strava from History: a ride finished before Strava was
+ * connected, or one auto-upload skipped. It goes through the same queue, with
+ * the same name and description, as a ride uploaded when it's saved, except
+ * for a journey's line, which only the ride itself knew. The queue never sends
+ * a ride twice; one that failed goes again.
+ */
+export async function sendRideToStrava(ride: RideSummary): Promise<InvokeRes<'uploads.enqueue'>> {
+  const fitPath = ride.fit?.path
+  if (!fitPath || ride.simulated || ride.imported) throw new Error('This ride can’t go to Strava from CrankHog.')
+  const res = await bridge().invoke('uploads.enqueue', uploadRequest(ride, 'strava', fitPath, rideUploadDescription(ride)))
+  if (res.status !== 'error') await db().rides.update(ride.id, { uploads: { ...ride.uploads, strava: { status: 'queued', at: Date.now() } }, updatedAt: Date.now() })
+  return res
+}
+
+/** The rides to offer for Strava right after it's connected, newest first (`stravaBackfill`). */
+export async function stravaBackfillRides(now = Date.now()): Promise<RideSummary[]> {
+  const rides = (await db().rides.where('startedAt').aboveOrEqual(now - STRAVA_BACKFILL_DAYS * 86_400_000).toArray()).map(normalizeRide)
+  const { items } = await bridge()
+    .invoke('uploads.list', {})
+    .catch(() => ({ items: [] }))
+  const queuedHere = new Set(items.filter((i) => i.provider === 'strava').map((i) => i.rideId))
+  const candidates = rides.map((r) => ({ id: r.id, startedAt: r.startedAt, simulated: r.simulated, imported: !!r.imported, hasFit: !!r.fit?.path, movingS: r.movingS, queuedForStrava: !!r.uploads?.strava }))
+  const byId = new Map(rides.map((r) => [r.id, r]))
+  return stravaBackfill(candidates, queuedHere, now).map((id) => byId.get(id)!)
+}
+
+/** Sends rides to Strava one after another; one the queue won't take doesn't stop the rest. */
+export async function sendRidesToStrava(rides: readonly RideSummary[]): Promise<{ queued: number; failed: number }> {
+  let queued = 0
+  let failed = 0
+  for (const ride of rides) {
+    const ok = await sendRideToStrava(ride).then(
+      (r) => r.status !== 'error',
+      () => false,
+    )
+    if (ok) queued++
+    else failed++
+  }
+  return { queued, failed }
 }
 
 export interface PendingRecovery {

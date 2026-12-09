@@ -495,23 +495,27 @@ test('ride picker and ride for time', async () => {
   await shot(page, 'ride-for-time')
 })
 
-test('a workout mid-ride, and the 2D ride-along', async () => {
+/** No map under the ride, as the first picture leaves it: so a picture can also be taken on its own (`--grep`). */
+const noJourney = (page: Page) => page.evaluate(() => window.crankhog.invoke('settings.patch', { journeys: { mode: 'none' } }))
+
+test('a workout mid-ride, and the Pixel Road', async () => {
   const { page } = ctx
+  await noJourney(page)
   await nav(page, 'Workouts')
   await page.getByPlaceholder('Search workouts').fill('Race Openers')
   await page.getByTestId('workout-card').filter({ hasText: 'Race Openers' }).first().click()
   await page.getByTestId('ride-workout').click()
   await expect(page.getByTestId('interval-remaining')).toBeVisible()
-  // With no map under this profile's rides, the panel is the 2D ride-along: its
-  // own strip in the README, cropped to the coach and whatever he is saying, so
-  // take it while the opening line is still up. (The 3D road is the second
-  // profile's, below: at 30x its map never loads.)
-  const along = page.getByTestId('ride-along')
-  await expect(along).toBeVisible()
-  await expect(page.getByTestId('ride-along-bubble')).not.toHaveText(/^\s*$/, { timeout: 20_000 })
+  // With no map under this profile's rides, the panel is the Pixel Road: its
+  // own strip in the README, with the coach saying something in his speech
+  // bubble, so take it while the opening line is still up. (The 3D road is the
+  // second profile's, below: at 30x its map never loads.)
+  const road = page.getByTestId('pixel-road-panel')
+  await expect(road).toBeVisible()
+  await expect(page.getByTestId('pixel-bubble')).not.toHaveText(/^\s*$/, { timeout: 20_000 })
   await clearToasts(page)
   await page.waitForTimeout(400)
-  await along.screenshot({ path: join(OUT, 'ride-along.png') })
+  await road.screenshot({ path: join(OUT, 'pixel-road.png') })
   // Then ride on a few more minutes, so the chart has a trace to show and the
   // tiles have numbers rather than dashes.
   await expect(page.getByTestId('actual-power-line')).toHaveAttribute('d', /L/, { timeout: 20_000 })
@@ -562,6 +566,7 @@ test('a run in the run and swim builder', async () => {
 
 test('a route ride', async () => {
   const { page } = ctx
+  await noJourney(page)
   await nav(page, 'Routes')
   await page.getByTestId('route-card').filter({ hasText: 'CrankHog Six Percent' }).click()
   await page.getByTestId('ride-route-reactive').click()
@@ -699,7 +704,7 @@ test('Herne Hill with riders of other apps', async () => {
   await expect(panel.getByTestId('track-rider')).toHaveCount(3)
   await expect(page.getByTestId('route-map').getByTestId('map-other')).toHaveCount(3)
   // a lap or so in, so everyone has a gap and a speed; then down to the track
-  // and who's on it, which sit under the ride-along and the road ahead
+  // and who's on it, which sit under the Pixel Road and the road ahead
   await page.waitForTimeout(25_000)
   await panel.evaluate((el) => el.scrollIntoView({ block: 'end' }))
   await shot(page, 'group-ride')

@@ -5,7 +5,7 @@ import { hasFace } from './face-ids'
 import { CoachFace } from './faces'
 import { toonFor } from './toon/heads'
 
-// Round heads for the little SVG riders (ride-along bikes, the home
+// Round heads for the little SVG riders (Sir Loin's stunt bikes, the home
 // velodrome), all drawn round (0, 0) at radius 12.
 
 /** The coach: their photo caricature, their cartoon face, a custom coach's photo, or a monogram. */

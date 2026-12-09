@@ -3,7 +3,7 @@
 // the rider allows changes. Reads give what the coach chat gets; changes go
 // through the coach chat's own code (coach-actions.ts) and the plan import's
 // (doc-import.ts), so they're checked, applied and undone the same way, and
-// every one goes on Claude's list in Settings, AI.
+// every one goes on Claude's list in Settings, Integrations.
 import { refOf } from '@core/coach-actions/refs'
 import type { Proposal } from '@core/coach-actions/actions'
 import { planDoc, type McpPlan } from '@core/mcp/plan'

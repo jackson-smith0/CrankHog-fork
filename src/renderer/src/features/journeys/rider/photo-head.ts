@@ -4,18 +4,18 @@ import type { ToonHead } from '../../../coach/toon/heads'
 import { headForLine, ToonMotion } from '../../../coach/toon/motion'
 
 // A coach with a photo head (the caricatures of real people, the goose, the
-// chimp) wears it in the 3D view too: the same cut-out as on the ride-along's
-// little road, a size up from life so it reads from behind the riders, always
+// chimp) wears it in the 3D view too: the same cut-out as in the ride screen's
+// banner, a size up from life so it reads from behind the riders, always
 // turned to the camera, and talking: the jaw drops in time with their lines,
-// and each line brings the next photo of them, as it does on the little road.
+// and each line brings the next photo of them, as it does in the banner.
 
 /** How tall the cut-out is, m: a caricature's head, half again a real one. */
 const HEAD_M = 0.44
-/** How far the jaw slides down with the mouth wide open, as a share of the head (as on the little road). */
+/** How far the jaw slides down with the mouth wide open, as a share of the head (as in CoachToon). */
 const JAW_DROP = 0.06
-/** The little road's head is drawn this many units tall: its bob and lift are in those. */
+/** CoachToon's head is drawn this many units tall: its bob and lift are in those. */
 const TOON_HEAD = 92
-/** A line counts as being said for this long after it came, ms (the ride-along's bubble). */
+/** A line counts as being said for this long after it came, ms (as long as the coach's speech bubble). */
 const LINE_MS = 9_000
 
 const loader = new THREE.TextureLoader()
@@ -86,7 +86,7 @@ export class PhotoHead {
     this.words = talk.words
     const pose = this.motion.frame(now, cadence)
     this.pivot.scale.setScalar(HEAD_M * pose.headScale)
-    // the little road's y runs down the page and its turns clockwise; here y is up and turns run the other way
+    // CoachToon's y runs down the page and its turns clockwise; here y is up and turns run the other way
     this.pivot.position.y = (-pose.headLift / TOON_HEAD) * HEAD_M
     this.pivot.rotation.z = (-pose.headRot * Math.PI) / 180
     this.jaw.position.y = -pose.jaw * JAW_DROP
@@ -97,7 +97,7 @@ export class PhotoHead {
     this.head.material.dispose()
     this.jaw.material.dispose()
     this.head.geometry.dispose()
-    // the photos stay loaded for the next ride-along, which uploads them again
+    // the photos stay loaded for the next ride, which uploads them again
     for (const h of this.heads) {
       texture(h.head).dispose()
       texture(h.jaw).dispose()

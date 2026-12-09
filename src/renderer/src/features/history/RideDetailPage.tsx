@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import type uPlot from 'uplot'
-import { ArrowLeft, ExternalLink, FolderOpen, Trash2 } from 'lucide-react'
+import { ArrowLeft, FolderOpen, Trash2 } from 'lucide-react'
 import { normalizeRide } from '@core/ride/normalize'
 import { WPrimeBalance } from '@core/metrics'
 import { column, type RideStreams } from '@core/ride/streams'
@@ -22,6 +22,8 @@ import { useSettings } from '../../stores/settings'
 import { POWER_ZONE_LABELS, zoneVar } from '../../ui/zones'
 import { DebriefCard } from '../ai/DebriefCard'
 import { RideLevelsCard } from '../progression/RideLevels'
+import { StravaSendButton, StravaSendNote } from './StravaSend'
+import { useStravaSend } from './use-upload'
 
 const SYNC_KEY = 'ride-detail'
 
@@ -32,6 +34,7 @@ export function RideDetailPage() {
   const streams = useLiveQuery(() => db().rideStreams.get(rideId), [rideId])
   const navigate = useNavigate()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const strava = useStravaSend(rideId, ride)
 
   if (ride === undefined) return <div className="p-10 text-ink-faint">Loading…</div>
   if (ride === null) return <div className="p-10 text-ink-faint">Ride not found.</div>
@@ -53,17 +56,14 @@ export function RideDetailPage() {
                 <FolderOpen className="size-3.5" /> FIT file
               </Button>
             )}
-            {!ride.simulated && !ride.imported && (
-              <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.strava.com/upload/select' })}>
-                <ExternalLink className="size-3.5" /> Strava upload
-              </Button>
-            )}
+            <StravaSendButton control={strava} />
             <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
               <Trash2 className="size-3.5" />
             </Button>
           </>
         }
       />
+      <StravaSendNote control={strava} />
       {ride.ftpTest && <FtpTestNote t={ride.ftpTest} />}
       <SummaryGrid r={ride} />
       {streams ? <Streams streams={streams} ride={ride} /> : <div className="py-10 text-center text-ink-faint">No stream data for this ride.</div>}

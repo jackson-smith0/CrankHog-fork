@@ -27,6 +27,7 @@ Nothing local changes. The app still reads and writes its own database, works si
 - **Revs and pulls.** Each write gets the next number from the rider's own counter, in commit order, so a device pulls `rev > cursor` and never misses one.
 - **Conflicts.** The later change wins: the server refuses an older one, and the device takes the newer one when it pulls.
 - **Settings on sign-in.** The first time a device meets the account's settings, they're merged setting by setting (`joinRiderSettings` in `src/shared/settings-sync.ts`): a choice beats a default, and where both sides chose differently, the account's copy wins. Taking the account's copy whole let a fresh device's defaults switch off what a Mac had on, such as bringing in intervals.icu activities.
+- **Settings an older version drops.** The rider's settings are one record, and an older CrankHog drops the settings it doesn't know before it pushes: a 1.8 phone that changes its units sends a copy without the wardrobe. A newer device that pulls such a copy keeps its own value through the merge and pushes the merge back, stamped just after the older copy, so new devices still get the setting and a later edit on the older device still wins. The copy says the shape of the settings it holds (`RIDER_SETTINGS_VERSION`), and only a device on a newer shape pushes back, so two versions never push to each other. The limit: what goes back is the pushing device's own value, which can be stale. Say a Mac picks a jersey, then the 1.8 phone changes its units, and then a laptop that slept through the Mac's change pulls the phone's copy: the laptop puts its older jersey back, and the Mac takes it. Only an older version's push sets this up, and it only takes a setting back to an earlier choice, so it's accepted. A setting whose loss would matter gets its own settings record instead.
 - **Finding changes.** A device spots its own changes by comparing each row's hash with the one it had when it last synced, so no save code knows about sync.
 - **Safety.** A device that has never synced can't delete anything. If more than a quarter of something disappears at once, sync stops and asks the rider in Settings → Account.
 - **Secrets.** Keys and tokens are stored in Supabase Vault, encrypted in their own column. They don't show in the dashboard's table view or in a database dump, and only the rider's own session can read them back. The project owner could still decrypt them with SQL, the same as TrainerRoad or Zwift can with your Strava token.
@@ -37,17 +38,27 @@ Nothing local changes. The app still reads and writes its own database, works si
 Signed-in riders get a **Community** page:
 - **Friends.** Add someone by their email or their 8-character friend code; they accept.
 - **Feed.** Friends' rides from the last five weeks: name, time, distance, watts, W/kg and TSS, a small power chart, kudos and comments. Opening one shows the friend's ride the way they see it in History: every number, the charts, laps, zones, notes and the debrief.
-- **Leaderboards.** Time, distance, work and training load this week or month, and FTP W/kg.
-- **Challenges.** Three a month: 500 km, 20 hours and Everest's 8,849 m.
+- **Profiles.** Click a friend (in the feed, the Friends list or a board) for their profile: a trophy case of pixel-art medals (awards worked out from their whole History, `src/core/awards/`), lifetime totals, a year of training, their power curve beside yours, form, training levels, the journeys they've ridden (the passport), the climbs they hold, their next race with a countdown, their year in review in December, and their recent rides. Each rider's own device works the card out and puts it up with the profile (`src/core/community/profile-card.ts`; rides only go up for five weeks, so the cloud never has the whole History). Riders also set a status line, and friends see a dot while they're riding.
+- **Leaderboards.** Time, distance, work and training load this week or month, and FTP W/kg. Below them, **Hog of the hill**: the fastest friend up each climb on CrankHog's journeys, timed foot to top from rides since December 2026.
+- **Challenges.** Three a month: 500 km, 20 hours and Everest's 8,849 m. Riders also set their own (any goal, up to three months) and ask friends.
+- **Crews.** Small groups a member asks their friends into, with their own board and a journey the crew rides together. Crew-mates who aren't friends see each other's name, photo and totals, never their rides. The database adds a board up only over this week, this month or the crew's journey (which starts by the database's clock, and runs to now), and counts crew-mates who aren't friends over the whole UTC week or month, so nobody can go back and narrow a window down to one of their rides; near the start of a week those totals can be a few hours out from the local week. A crew-mate who keeps the board open does see each total go up as a ride comes in, so they can tell what that ride added. Riders asked in and not joined yet count nothing.
+- **With a friend.** A weekly duel (one metric, Monday to Monday; the loser owes a coffee, and their profile says so until the next duel), a cheer for their race (it waits on their Home screen), a workout sent to them (it goes into their library and calendar once they take it), and racing the ghost of one of their rides. Duel, crew and challenge totals are summed in the database from shared rides (`ride_total`), so nobody's rides are shown to anyone who isn't their friend.
+- **On the feed.** Reactions beside kudos, a still of the Pixel Road where the ride ended (drawn on each device from the ride's id, nothing uploaded), Sir Loin's race, bridges and climbs from the ride, and, if the rider turns it on, their coach's shout-out for a best.
+- **Home.** Cheers for your next race, a recap of last week with your friends on Mondays to Wednesdays, and CrankHog Wrapped (your year in review, `/community/wrapped`) from 1 December to 14 January.
 
 What friends get is each rider's choice in **Settings → Community**. All of these start on:
 - the whole ride;
 - the charts;
 - heart rate;
 - FTP and weight;
-- notes and debrief.
+- notes and debrief;
+- the profile card ("Show my awards and totals");
 
-Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up. The schema is `supabase/migrations/*_community.sql` and `*_community_rides.sql`; shared workouts, group rides and friends' ghosts are planned in #92.
+and these start off:
+- my next race;
+- coach shout-outs (they need AI set up).
+
+Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up, and nothing about an imported route (its id or where on it a ride went). The schema is `supabase/migrations/*_community.sql`, `*_community_rides.sql`, `*_community_profiles.sql` and `*_community_profiles_fixes.sql`; shared workouts and group rides are planned in #92.
 
 ### Keeping it safe
 
@@ -58,9 +69,11 @@ What App Review asks of an app where riders post for each other (guideline 1.2),
   - **Riders already signed in** are asked once, the next time the app opens: after the first sync, never during a ride or over What's new. Their rides keep going to friends until they answer. "Not now" turns off Share my rides with friends, and Community shows the terms until they agree, which turns sharing back on.
   - The agreement is a rider setting (`community.termsAgreed`), and the cloud records it in `community_terms`. Changing the terms means bumping `COMMUNITY_TERMS_VERSION`, which asks everyone again.
 - **Filter.** Comments with a listed word aren't posted. Ride titles, workout names, notes, debriefs and display names have listed words masked (`****`) as they go up, and again on every device as they come down (`src/core/community/filter.ts`).
-- **Report.** A ride, a comment or a rider (name and photo), from the menu by it. The report is stored, and the content disappears at once: from the reporter, and from everyone else except its owner, until the moderator decides. The moderator is emailed.
-- **Block.** From the same menu. It ends the friendship, takes the blocked rider's comments and kudos off the blocker's rides, and hides each rider's things from the other everywhere, on a friend they share too. The blocked rider can't find or add the blocker again. Row-level security and the friend functions enforce it, not only the app. Riders see and undo blocks in Settings → Community.
+- **Report.** A ride, a comment or a rider (name, photo, status line and race), from the menu by it; a cheer or a sent workout, by the flag on it; a crew's or custom challenge's name, from the crew page or the challenge card. The report is stored, and the content disappears at once: from the reporter, and from everyone else except its owner, until the moderator decides. The moderator is emailed.
+- **Block.** From the same menu. It ends the friendship, takes the blocked rider's comments, kudos and reactions off the blocker's rides, deletes cheers, sent workouts and duels between them, and hides each rider's things from the other everywhere, on a friend they share too. The blocked rider can't find or add the blocker again. Row-level security and the friend functions enforce it, not only the app. Riders see and undo blocks in Settings → Community.
 - **Contact.** `crankhogapp@gmail.com`, in Settings → About, Settings → Community, the report form, and on the site.
+- **Limits.** A duel is for this week or next and runs a whole week, one waiting for an answer between two riders at a time, ten a day; ten crews and ten challenges started a day (deleting them doesn't give the allowance back), sixty invitations a day to each, thirty cheers and twenty sent workouts a day (by the database's clock), thirty reports a day. A custom challenge ends today or later.
+- **Profiles.** A rider reads only their own row of `profiles`. Friends' names, photos, status lines and profile cards come through `my_friends`, `rider_profile` and `friends_now`, which hide what a report holds back.
 
 **Size.** A shared ride's page is 5–20 KB in the database. Its chart copy is about 40 KB per hour of riding in Storage, roughly 80 MB a year for 10 riders.
 
@@ -76,9 +89,11 @@ select public.moderate('<report id>', 'dismiss');  -- nothing wrong: friends see
 select public.moderate('<report id>', 'ban');      -- take it down, and the rider out of Community
 ```
 
-- **remove:** a comment is deleted. A ride stays in its rider's own feed and stays hidden from everyone else, even when their app sends it again. A rider's name and photo go back to "Rider" and none, for everyone.
-- **ban:** as remove, and the rider is out of Community: their friendships, comments and kudos go, nobody sees their rides, and nobody can add them. Their own data and cloud sync carry on. To let them back: `select public.ban_rider('<user id>', null, false);`. To shut an account out altogether, ban it in **Authentication → Users**.
+- **remove:** a comment, cheer or sent workout is deleted. A ride stays in its rider's own feed and stays hidden from everyone else, even when their app sends it again. A rider's name and photo go back to "Rider" and none, for everyone, and their status line, race, coach and year in review go. A crew's or challenge's name goes back to "Crew" or "Challenge", and it shows again (while a report waits, its members see the plain name); the crew's owner can't rename it after that, unless you dismiss the report.
+- **ban:** as remove, and the rider is out of Community: their friendships, comments, kudos, reactions, cheers, sent workouts, duels and challenge places go, their crews pass to another member (or end), nobody sees their rides, and nobody can add them. Their own data and cloud sync carry on. To let them back: `select public.ban_rider('<user id>', null, false);`. To shut an account out altogether, ban it in **Authentication → Users**.
 - Each action applies to every report of the same thing.
+- Once you've decided, a rider can report the same thing again if it has changed since (a new status line or photo, say); the same thing as you found it fine does nothing. Something taken down needs no new report.
+- **remove** after **dismiss** takes it down: every report of the thing becomes "removed".
 
 Reports waiting, oldest first:
 
@@ -114,7 +129,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    - host `smtp.resend.com`, port `465`, user `resend`, password: the Resend API key;
    - sender `riders@crankhog.app`, name `CrankHog`.
 4. **Email templates.** In Authentication → Emails, paste `supabase/templates/otp.html` into both **Confirm signup** and **Magic Link**, with the subject `Your CrankHog code`. The app signs in with the code; there are no links.
-5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, then `*_community_safety.sql`), or:
+5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, `*_community_safety.sql`, `*_community_profiles.sql`, then `*_community_profiles_fixes.sql`), or:
 
    ```bash
    npx supabase@3.4.0 link --project-ref <project-ref>

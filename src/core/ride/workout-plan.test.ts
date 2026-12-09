@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { EIGHT_MIN_TEST, FTP_TEST_20MIN, rampTest } from '../workout/ftp-tests'
+import { EIGHT_MIN_TEST, FTP_TEST_20MIN, FTP_TEST_20MIN_SLOPE, rampTest } from '../workout/ftp-tests'
 import type { PowerTarget, Workout } from '../workout/model'
-import type { PlanInput, PlanTick } from './plan'
+import { ergOffEffort, shownTargetW, type PlanInput, type PlanTick } from './plan'
+import { SLOPE_STEP } from './slope-step'
 import { CLIMB, FLAT_ROAD, RESCUE_REST_S, WorkoutPlan, extendStep, insertRest } from './workout-plan'
 import { compileWorkout } from '../workout/compile'
 
@@ -92,6 +93,15 @@ describe('WorkoutPlan', () => {
     expect(at(plan, 370).desired?.mode).toBe('erg') // ERG takes over again at the next block
     plan.command({ type: 'nudge', delta: 40 }, 340)
     expect(at(plan, 342).desired).toEqual({ mode: 'sim', gradePct: 20 })
+  })
+
+  it('moves the road in 0.2 % steps (0.5 % with Shift) that land on exact tenths', () => {
+    const plan = new WorkoutPlan(W, { ftpW: FTP })
+    for (let i = 0; i < 15; i++) plan.command({ type: 'nudge', delta: SLOPE_STEP.small }, 340)
+    expect(at(plan, 341).desired).toEqual({ mode: 'sim', gradePct: 3 }) // from a flat road
+    for (let i = 0; i < 7; i++) plan.command({ type: 'nudge', delta: -SLOPE_STEP.small }, 340)
+    plan.command({ type: 'nudge', delta: -SLOPE_STEP.big }, 340)
+    expect(at(plan, 342).desired).toEqual({ mode: 'sim', gradePct: 1.1 })
   })
 
   it('lets the rider change the road a workout finished on', () => {
@@ -216,6 +226,44 @@ describe('WorkoutPlan', () => {
       plan.command({ type: 'nudge', delta: -1 }, first.startS + 5)
       expect(at(plan, first.startS + 6).desired).toEqual({ mode: 'sim', gradePct: 2 })
       expect(at(plan, second.startS + 5).desired).toEqual({ mode: 'sim', gradePct: 2 })
+    })
+
+    it('rides the slope test flat, then up the climb for the effort, then flat again, keeping the rider’s ↑/↓ on each road', () => {
+      const plan = new WorkoutPlan(FTP_TEST_20MIN_SLOPE, { ftpW: FTP })
+      const warm = at(plan, 10)
+      expect(warm).toMatchObject({ segmentLabel: 'Warm-up', desired: FLAT_ROAD, road: FLAT_ROAD, targetW: null })
+      plan.command({ type: 'nudge', delta: -SLOPE_STEP.big }, 10)
+      plan.command({ type: 'nudge', delta: -SLOPE_STEP.small }, 10)
+      expect(at(plan, 11).desired).toEqual({ mode: 'sim', gradePct: -0.7 })
+
+      const effort = at(plan, 905)
+      expect(effort).toMatchObject({ segmentLabel: '20-min test effort', desired: CLIMB, targetW: 263 })
+      plan.command({ type: 'nudge', delta: -SLOPE_STEP.small }, 905)
+      expect(at(plan, 906).desired).toEqual({ mode: 'sim', gradePct: 2.8 })
+
+      expect(at(plan, 2105)).toMatchObject({ segmentLabel: 'Cool-down', desired: { mode: 'sim', gradePct: -0.7 } })
+    })
+
+    it('follows a Level setting for the whole slope test', () => {
+      const plan = new WorkoutPlan(FTP_TEST_20MIN_SLOPE, { ftpW: FTP, ergOff: { mode: 'resistance', pct: 30 } })
+      for (const m of [10, 905, 2105]) expect(at(plan, m).desired).toEqual({ mode: 'resistance', pct: 30 })
+    })
+
+    it('puts no target against power in an ERG-off effort, but keeps ERG steps’ targets and the ramp’s', () => {
+      const plan = new WorkoutPlan(FTP_TEST_20MIN, { ftpW: FTP })
+      const warm = at(plan, 10)
+      expect(warm.targetW).not.toBeNull()
+      expect(shownTargetW(warm)).toBe(warm.targetW)
+      expect(ergOffEffort(warm)).toBeNull()
+      const effort = at(plan, 2405)
+      expect(effort.targetW).toBe(263) // still recorded with the ride: the pacing target
+      expect(shownTargetW(effort)).toBeNull()
+      expect(ergOffEffort(effort)).toBe(effort.effort)
+
+      const ramp = at(new WorkoutPlan(rampTest(), { ftpW: FTP }), 330)
+      expect(ramp.effort).toBeTruthy()
+      expect(ergOffEffort(ramp)).toBeNull()
+      expect(shownTargetW(ramp)).toBe(100)
     })
 
     it('runs the 20-minute effort ERG-off with a pacing target and live projection', () => {

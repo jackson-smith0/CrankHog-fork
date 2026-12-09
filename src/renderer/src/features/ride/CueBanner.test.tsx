@@ -51,6 +51,16 @@ describe('CueBanner', () => {
     expect(screen.getByRole('img', { name: /Bibi, riding a bike/ })).toBeTruthy()
   })
 
+  it('marks a caricature’s banner, and only that one, for their line’s ride moment', () => {
+    render(<CueBanner />)
+    say('Hold it. Hold it.', 'drill-sergeant')
+    expect(screen.getByTestId('cue').hasAttribute('data-snap-toon')).toBe(false)
+    say('Let me be very clear: this interval is historic.', 'bibi')
+    const cue = screen.getByTestId('cue')
+    expect(cue.getAttribute('data-snap-toon')).toBe('true')
+    expect(cue.getAttribute('data-line')).toBe(String(coachTalkStore.getState().line!.id))
+  })
+
   it('lets The Donald say his lines the same way, in his long red tie', () => {
     render(<CueBanner />)
     say('It is going to be a big, beautiful interval.', 'trump')
@@ -101,7 +111,7 @@ describe('CueBanner', () => {
     expect(screen.queryByTestId('coach-toon')).toBeNull()
   })
 
-  it('leaves the coach lines to an open ride-along, but keeps safety prompts and notices', () => {
+  it('leaves the coach lines to the Pixel Road’s speech bubble, but keeps safety prompts and notices', () => {
     rideAlong('open')
     render(<CueBanner />)
     say('Hold it. Hold it.', 'drill-sergeant')
@@ -110,5 +120,12 @@ describe('CueBanner', () => {
     expect(screen.getByTestId('cue').textContent).toContain('Ease off')
     say('Coach muted. Press C to unmute.', null, PRIORITY.cue)
     expect(screen.getByTestId('cue').textContent).toContain('Coach muted')
+  })
+
+  it('keeps a caricature coach’s lines here, with their talking head, even with the Pixel Road open', () => {
+    rideAlong('open')
+    render(<CueBanner />)
+    say('Weeks away.', 'bibi')
+    expect(screen.getByTestId('coach-toon')).not.toBeNull()
   })
 })

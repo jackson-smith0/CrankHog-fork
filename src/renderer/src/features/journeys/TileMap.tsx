@@ -1,4 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { SKIN, type Look } from '@core/wardrobe'
+import { wardrobeStore } from '../../wardrobe/store'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl'
 import { X } from 'lucide-react'
@@ -14,7 +16,7 @@ import { MAP_STYLE_BASE, TERRAIN_ATTRIBUTION, TERRAIN_MAX_ZOOM, TERRAIN_TILES } 
 import { useTheme, type Theme } from '../../app/theme'
 import { avatarColors, monogram } from '../../coach/avatar'
 import { useFtp } from '../../db/use-athlete'
-import { rideAlongGapM } from '../../coach/ride-along/RideAlong'
+import { rideAlongGapM } from '../../coach/ride-along/race'
 import { toonFor } from '../../coach/toon/heads'
 import { coachPack, useCoachPack } from '../../coach/custom'
 import { gradeLines } from '../../routes/geometry'
@@ -388,17 +390,20 @@ function gripFor(standing: boolean, effort: number, speedMps: number, gradePct: 
   return 'hoods'
 }
 
-function kits(): { rider: Kit; coach: Kit } {
+function kits(): { rider: Kit; coach: Kit; look: Look } {
   const personaId = settingsStore.getState().coach.personaId
   const colours = avatarColors(personaId)
   const hue = /hsl\((\d+)/.exec(colours.background)?.[1] ?? '200'
+  // the rider wears their wardrobe, the same look the Pixel Road draws; the kit gives only the skin
+  const look = wardrobeStore.getState().look
   return {
+    look,
     rider: {
-      jersey: rgb(cssVar('--color-accent'), '#ff6a2b'),
-      shorts: '#17191e',
-      skin: '#d6a483',
-      helmet: '#f3f3f0',
-      frame: '#1e2128',
+      jersey: look.jersey.base,
+      shorts: look.pants.base,
+      skin: SKIN,
+      helmet: look.helmet.shell,
+      frame: look.bike.colour,
     },
     coach: {
       jersey: `hsl(${hue}, 62%, 44%)`,

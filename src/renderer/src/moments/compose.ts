@@ -1,10 +1,13 @@
 // A ride moment as an image: the window is captured as it looks right now,
-// then the parts of the ride screen marked data-snap (the ride-along with the
+// then the parts of the ride screen marked data-snap (the Pixel Road with the
 // coach's bubble, the big tiles, the chart) are cut out and stacked under a
-// title, leaving out banners and the small tiles. Controls inside a section
+// title, leaving out banners and the small tiles. A caricature coach says their
+// lines in the banner instead, with their talking head, so their line's moment
+// takes that banner too (data-snap-toon). Controls inside a section
 // (data-snap-hide) are trimmed off when they sit along its bottom edge, or
 // painted over with the panel colour. Needs the Mac
 // app's window capture; the web build gets null.
+import { pulledPorkOnPage } from '../brand/hog/pulled-pork-on-page'
 import { bridge } from '../platform/bridge'
 
 const PAD = 24
@@ -29,8 +32,8 @@ interface Section {
 }
 
 /** Marked sections that are fully on screen, in page order. */
-function visibleSections(): Section[] {
-  return [...document.querySelectorAll<HTMLElement>('[data-snap]')]
+function visibleSections(selector: string): Section[] {
+  return [...document.querySelectorAll<HTMLElement>(selector)]
     .map((el) => {
       const rect = el.getBoundingClientRect()
       let height = rect.height
@@ -46,14 +49,18 @@ function visibleSections(): Section[] {
     .filter(({ rect: r }) => r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth)
 }
 
-export async function composeMoment(title: string, caption: string): Promise<Uint8Array | null> {
+/** The moment's picture; `toonBanner` takes a caricature coach's banner with the rest. */
+export async function composeMoment(title: string, caption: string, o: { toonBanner?: boolean } = {}): Promise<Uint8Array | null> {
   if (document.hidden) return null
-  const rects = visibleSections()
+  const selector = o.toonBanner ? '[data-snap], [data-snap-toon]' : '[data-snap]'
+  const rects = visibleSections(selector)
   if (rects.length === 0) return null
+  if (pulledPorkOnPage()) return null
   const shot = await bridge().invoke('ride.capture', {})
-  if (!shot.image || shot.width === 0) return null
+  // and if it came up while the window was being taken, the picture is of it
+  if (!shot.image || shot.width === 0 || pulledPorkOnPage()) return null
   // the page may have scrolled while the capture was taken: measure again, and give up if it moved
-  const now = visibleSections()
+  const now = visibleSections(selector)
   if (now.length !== rects.length || now.some((n, i) => Math.abs(n.rect.top - rects[i]!.rect.top) > 2)) return null
 
   const bmp = await createImageBitmap(new Blob([shot.image.slice()], { type: 'image/jpeg' }))

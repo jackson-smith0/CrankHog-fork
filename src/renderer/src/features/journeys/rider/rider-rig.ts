@@ -2,11 +2,17 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderUrl from './rider.glb?url'
+import type { BikeLook, Look } from '@core/wardrobe'
 import { disposeTree } from './dispose'
+import { buildArmour } from './wardrobe/armour'
+import { TUBE_SCALE, barCurve, buildChariot, buildWheel, dropsGrip, hasDrops } from './wardrobe/bikes'
+import { buildHelmet } from './wardrobe/helmets'
+import { paintLook } from './wardrobe/kit-paint'
 
 // A rider on a road bike, in three.js, for the third-person view. The body is
 // Quaternius' Universal Base Character (CC0), painted in a kit by bone; the
-// bike is built here, around the rider, so it always fits. The legs are
+// bike is built here, around the rider, so it always fits. The rider wears
+// their wardrobe (a look); a coach's plain kit is worn as a look too. The legs are
 // solved every frame (two-bone IK) so the feet stay on pedals that turn at
 // the rider's cadence. Rig space: metres, Y up, facing +Z, ground at y = 0.
 
@@ -91,50 +97,14 @@ const deg = (d: number) => (d * Math.PI) / 180
 let template: Promise<THREE.Object3D> | null = null
 const loadTemplate = () => (template ??= new GLTFLoader().loadAsync(riderUrl).then((g) => g.scene))
 
-type Region = 'jersey' | 'shorts' | 'skin' | 'gloves' | 'shoes' | 'socks'
-
-/** Which part of the kit a vertex wears, from the bone that moves it most and how high it is. */
-function regionOf(bone: string, y: number): Region {
-  if (/^(foot|ball)/.test(bone)) return 'shoes'
-  if (/^calf/.test(bone)) return y < 0.2 ? 'socks' : 'skin'
-  if (/^(thigh|pelvis|root)/.test(bone)) return 'shorts'
-  if (/^(spine|clavicle|upperarm)/.test(bone)) return 'jersey'
-  if (/^(hand|index|middle|ring|pinky|thumb)/.test(bone)) return 'gloves'
-  // the neck's skin reaches down the upper back: below the collar it's jersey
-  if (/^neck/.test(bone) && y < 1.53) return 'jersey'
-  return 'skin'
-}
-
-function paintKit(mesh: THREE.SkinnedMesh, kit: Kit): void {
-  const g = mesh.geometry.clone()
-  const pos = g.getAttribute('position')
-  const idx = g.getAttribute('skinIndex')
-  const wt = g.getAttribute('skinWeight')
-  const names = mesh.skeleton.bones.map((b) => b.name)
-  const pal: Record<Region, THREE.Color> = {
-    jersey: new THREE.Color(kit.jersey),
-    shorts: new THREE.Color(kit.shorts),
-    skin: new THREE.Color(kit.skin),
-    gloves: new THREE.Color(kit.shorts),
-    shoes: new THREE.Color('#f1f1ee'),
-    socks: new THREE.Color('#f1f1ee'),
+/** A plain kit as a look: road helmet with a jersey stripe, plain jersey, bibs, the road bike. */
+export function lookFromKit(kit: Kit): Look {
+  return {
+    helmet: { shape: 'road', shell: kit.helmet, trim: kit.jersey },
+    jersey: { pattern: 'plain', base: kit.jersey, trim: [] },
+    pants: { pattern: 'bibs', base: kit.shorts, trim: kit.shorts, socks: '#f1f1ee' },
+    bike: { frame: 'road', colour: kit.frame, trim: kit.frame, wheels: 'spoked' },
   }
-  const colors = new Float32Array(pos.count * 3)
-  for (let i = 0; i < pos.count; i++) {
-    let best = 0
-    for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, best)) best = k
-    const c = pal[regionOf(names[idx.getComponent(i, best)] ?? '', pos.getY(i))]
-    colors.set([c.r, c.g, c.b], i * 3)
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  mesh.geometry = g
-  mesh.material = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.72,
-    metalness: 0,
-  })
-  mesh.frustumCulled = false
-  mesh.castShadow = false
 }
 
 // ---- small helpers, all in the rig's own space (the rig root sits at identity while it is posed) ----
@@ -260,6 +230,8 @@ export class RiderRig {
   /** How much of each grip the hands are in, easing from one to the next. */
   private grip: Record<Grip, number> = { hoods: 1, drops: 0, tops: 0 }
   private bar = new THREE.Vector3()
+  /** The bike's frame, for its bars: on bullhorns (track, TT) there are no drops, so the hands stay on the hoods. */
+  private frame: BikeLook['frame'] = 'road'
   private clock = 0
   private glanceAt = GLANCE_EVERY_S[0] + Math.random() * 6
   private glanceSide = 1
@@ -283,7 +255,9 @@ export class RiderRig {
     return [this.wheels[0]?.position.z ?? REAR_AXLE.z, this.wheels[1]?.position.z ?? -REAR_AXLE.z]
   }
 
-  static async create(kit: Kit): Promise<RiderRig> {
+  /** A rider in `kit`, wearing `look` if given (the kit's colours then only give the skin and the back patch). */
+  static async create(kit: Kit, look?: Look): Promise<RiderRig> {
+    const wear = look ?? lookFromKit(kit)
     const rig = new RiderRig()
     const body = cloneSkinned(await loadTemplate())
     rig.body = body
@@ -294,7 +268,7 @@ export class RiderRig {
     })
     if (!mesh) throw new Error('rider model has no skinned mesh')
     const skinned: THREE.SkinnedMesh = mesh
-    paintKit(skinned, kit)
+    paintLook(skinned, wear, kit.skin)
     rig.root.updateMatrixWorld(true)
     const bone = (n: string) => {
       const b = skinned.skeleton.bones.find((x) => x.name === n)
@@ -307,16 +281,16 @@ export class RiderRig {
     // the helmet, on the head bone while the body still stands as modelled
     const top = new THREE.Box3().setFromObject(skinned).max.y
     const head = bone('Head')
-    const helmet = new THREE.Group()
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.118, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshStandardMaterial({ color: kit.helmet, roughness: 0.35 }))
-    shell.scale.set(1, 0.88, 1.26)
-    const stripe = new THREE.Mesh(new THREE.SphereGeometry(0.12, 28, 14, Math.PI * 0.42, Math.PI * 0.16, 0, Math.PI * 0.52), new THREE.MeshStandardMaterial({ color: kit.jersey, roughness: 0.4 }))
-    stripe.scale.copy(shell.scale)
-    helmet.add(shell, stripe)
+    const helmet = buildHelmet(wear.helmet)
     helmet.position.set(0, top - 0.098, at(head).z + 0.01)
     rig.root.add(helmet)
     head.attach(helmet)
     rig.helmet = helmet
+    // armour that moves with a bone (greaves, shoulder plates), placed while the body still stands as modelled
+    for (const piece of buildArmour(wear)) {
+      rig.root.add(piece.mesh)
+      bone(piece.bone).attach(piece.mesh)
+    }
 
     // the back patch: on the upper back, a hair off the jersey, found from the body's own shape at that height
     if (kit.badge) {
@@ -374,7 +348,7 @@ export class RiderRig {
     }
 
     const parts = rig.buildBike(
-      kit,
+      wear.bike,
       rig.seatedHip,
       rig.arms.map((a) => a.hood),
     )
@@ -420,9 +394,10 @@ export class RiderRig {
     this.root.updateMatrixWorld(true)
   }
 
-  private buildBike(kit: Kit, hip: THREE.Vector3, hoods: THREE.Vector3[]): { pedals: THREE.Mesh[] } {
+  private buildBike(look: BikeLook, hip: THREE.Vector3, hoods: THREE.Vector3[]): { pedals: THREE.Mesh[] } {
+    const k = TUBE_SCALE[look.frame]
     const frame = new THREE.MeshStandardMaterial({
-      color: kit.frame,
+      color: look.colour,
       roughness: 0.3,
       metalness: 0.25,
     })
@@ -461,15 +436,15 @@ export class RiderRig {
     this.bar = bar.clone()
 
     add(
-      tube(BB, stTop, 0.016, frame),
-      tube(stTop, htTop.clone().addScaledVector(steer, 0.025), 0.015, frame),
-      tube(BB, htBot, 0.021, frame, 0.019),
-      tube(htTop.clone().addScaledVector(steer, -0.01), htBot.clone().addScaledVector(steer, 0.01), 0.022, frame),
+      tube(BB, stTop, 0.016 * k, frame),
+      tube(stTop, htTop.clone().addScaledVector(steer, 0.025), 0.015 * k, frame),
+      tube(BB, htBot, 0.021 * k, frame, 0.019 * k),
+      tube(htTop.clone().addScaledVector(steer, -0.01), htBot.clone().addScaledVector(steer, 0.01), 0.022 * Math.max(1, k), frame),
       tube(stTop, saddle.clone().add(new THREE.Vector3(0, -0.02, 0)), 0.0135, black),
     )
     for (const sx of [-1, 1]) {
       const rear = REAR_AXLE.clone().setX(sx * 0.065)
-      add(tube(BB.clone().setX(sx * 0.04), rear, 0.01, frame))
+      add(tube(BB.clone().setX(sx * 0.04), rear, 0.01 * k, frame))
       add(
         tube(
           stTop
@@ -477,53 +452,57 @@ export class RiderRig {
             .addScaledVector(seatDir, -0.03)
             .setX(sx * 0.025),
           rear,
-          0.008,
+          0.008 * k,
           frame,
         ),
       )
-      add(tube(htBot.clone().setX(sx * 0.035), front.clone().setX(sx * 0.05), 0.011, frame, 0.016))
+      add(tube(htBot.clone().setX(sx * 0.035), front.clone().setX(sx * 0.05), 0.011 * k, frame, 0.016 * k))
     }
-    // saddle, stem, bars and hoods
+    // a steel frame's lugs, and the decal down an aero or TT frame's down tube
+    if (look.frame === 'steel') {
+      const lug = new THREE.MeshStandardMaterial({ color: look.trim, roughness: 0.2, metalness: 0.9 })
+      for (const p of [BB, stTop, htTop.clone().addScaledVector(steer, 0.01), htBot]) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 8), lug)
+        m.position.copy(p)
+        add(m)
+      }
+    }
+    if (look.frame === 'aero' || look.frame === 'tt') {
+      const decal = tube(BB.clone().lerp(htBot, 0.25), BB.clone().lerp(htBot, 0.75), 0.021 * k + 0.001, new THREE.MeshStandardMaterial({ color: look.trim, roughness: 0.4 }))
+      decal.scale.set(0.35, 1, 1.02)
+      add(decal)
+    }
+    // saddle, stem, bars (drops, bullhorns, or bullhorns with TT extensions) and hoods
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 0.27), black)
     seat.position.copy(saddle).add(new THREE.Vector3(0, -0.005, 0.025))
     add(seat, tube(htTop, bar, 0.016, black))
     add(tube(bar.clone().setX(-0.2), bar.clone().setX(0.2), 0.012, black))
+    const drops = hasDrops(look.frame)
+    this.frame = look.frame
     for (const sx of [-1, 1]) {
-      const x = sx * 0.2
-      const path = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(x, bar.y, bar.z),
-        new THREE.Vector3(x, bar.y + 0.005, bar.z + 0.07),
-        new THREE.Vector3(x, bar.y - 0.05, bar.z + 0.115),
-        new THREE.Vector3(x, bar.y - 0.12, bar.z + 0.075),
-        new THREE.Vector3(x, bar.y - 0.14, bar.z),
-      ])
+      const path = new THREE.CatmullRomCurve3(barCurve(look.frame, sx, bar))
       add(new THREE.Mesh(new THREE.TubeGeometry(path, 24, 0.012, 8), black))
-      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.07), black)
-      hood.position.set(x, bar.y + 0.02, bar.z + 0.075)
-      add(hood)
+      if (drops) {
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.07), black)
+        hood.position.set(sx * 0.2, bar.y + 0.02, bar.z + 0.075)
+        add(hood)
+      }
+      if (look.frame === 'tt') {
+        add(tube(new THREE.Vector3(sx * 0.06, bar.y + 0.04, bar.z - 0.02), new THREE.Vector3(sx * 0.06, bar.y + 0.06, bar.z + 0.3), 0.011, black))
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.1), black)
+        pad.position.set(sx * 0.07, bar.y + 0.06, bar.z + 0.02)
+        add(pad)
+      }
     }
 
     // wheels
     for (const axle of [REAR_AXLE, front]) {
-      const w = new THREE.Group()
+      const w = buildWheel(look, axle === REAR_AXLE, WHEEL_R, { black, rim, metal })
       w.position.copy(axle)
-      const tire = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.013, 0.013, 10, 48), black)
-      const hoop = new THREE.Mesh(new THREE.TorusGeometry(WHEEL_R - 0.045, 0.022, 8, 48), rim)
-      hoop.scale.set(1, 1, 0.55)
-      tire.rotation.y = hoop.rotation.y = Math.PI / 2
-      const spokes: number[] = []
-      for (let i = 0; i < 20; i++) {
-        const t = (i / 20) * Math.PI * 2
-        spokes.push(i % 2 ? 0.025 : -0.025, 0, 0, 0, Math.cos(t) * (WHEEL_R - 0.06), Math.sin(t) * (WHEEL_R - 0.06))
-      }
-      const sg = new THREE.BufferGeometry()
-      sg.setAttribute('position', new THREE.Float32BufferAttribute(spokes, 3))
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 12), metal)
-      hub.rotation.z = Math.PI / 2
-      w.add(tire, hoop, new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: '#c8cbd0' })), hub)
       add(w)
       this.wheels.push(w)
     }
+    if (look.frame === 'chariot') add(buildChariot(look, REAR_AXLE, WHEEL_R, bar))
 
     // the crankset turns as one; the pedals are placed each frame
     this.cranks.position.copy(BB)
@@ -564,7 +543,7 @@ export class RiderRig {
   /** Where a hand goes on the bars in each grip, in the bike's frame. */
   private gripAt(sx: number, g: Grip, hood: THREE.Vector3): THREE.Vector3 {
     const b = this.bar
-    if (g === 'drops') return new THREE.Vector3(sx * 0.205, b.y - 0.115, b.z + 0.07)
+    if (g === 'drops') return dropsGrip(this.frame, sx, b) ?? hood.clone()
     if (g === 'tops') return new THREE.Vector3(sx * 0.11, b.y + 0.014, b.z + 0.005)
     return hood.clone()
   }
@@ -607,7 +586,7 @@ export class RiderRig {
     } else this.crank = (this.crank + this.crankRate * dt) % TAU
     this.stand += ((m.standing ? 1 : 0) - this.stand) * ease(2.5)
     this.effort += (Math.min(1.8, Math.max(0, m.effort)) - this.effort) * ease(1)
-    const grip: Grip = this.stand > 0.5 ? 'hoods' : m.grip
+    const grip: Grip = this.stand > 0.5 || (m.grip === 'drops' && !hasDrops(this.frame)) ? 'hoods' : m.grip
     let total = 0
     for (const g of GRIPS) total += this.grip[g] += ((g === grip ? 1 : 0) - this.grip[g]) * ease(2.2)
     for (const g of GRIPS) this.grip[g] /= total

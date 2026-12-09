@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
-import { Check, Copy, UserPlus, X } from 'lucide-react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { Check, Copy, UserCircle, UserPlus, X } from 'lucide-react'
 import { formatFriendCode } from '@core/community/boards'
 import type { AddFriendResult, FriendRow } from '@cloud/community'
 import { community } from '../../community/client'
-import { refreshCommunity, useCommunity } from '../../community/runtime'
+import { refreshCommunity, ridingNow, useCommunity } from '../../community/runtime'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section } from '../../ui/form'
 import { ContactEmail } from '../support/ContactEmail'
+import { useNow } from '../../ui/useNow'
+import { Inbox } from './Inbox'
 import { SafetyMenu } from './safety'
 import { Empty, RiderFace } from './shared'
 
@@ -25,17 +27,39 @@ const SAID: Record<AddFriendResult, string> = {
 }
 
 function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }) {
-  return (
-    <li className="flex items-center gap-3 py-2" data-testid={`friend-${f.direction}`}>
-      <RiderFace rider={f} />
+  const live = useCommunity((s) => s.now.find((n) => n.userId === f.userId))
+  const now = useNow(60_000)
+  const riding = ridingNow(live?.ridingAt ?? null, now)
+  const friend = f.direction === 'friend'
+  const who = (
+    <>
+      <span className="relative">
+        <RiderFace rider={f} />
+        {riding && <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-panel bg-good" aria-hidden />}
+      </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold">{f.name}</div>
-        {f.direction === 'friend' && f.ftpW && f.weightKg ? (
+        <div className="truncate text-sm font-semibold">
+          {f.name}
+          {riding && <span className="ml-2 text-xs font-normal text-good">Riding now</span>}
+        </div>
+        {friend && live?.status ? <div className="truncate text-xs text-ink-dim">{live.status}</div> : null}
+        {friend && f.ftpW && f.weightKg ? (
           <div className="text-xs text-ink-faint">
             FTP {f.ftpW} W, {(f.ftpW / f.weightKg).toFixed(2)} W/kg
           </div>
         ) : null}
       </div>
+    </>
+  )
+  return (
+    <li className="flex items-center gap-3 py-2" data-testid={`friend-${f.direction}`}>
+      {friend ? (
+        <Link to="/community/rider/$userId" params={{ userId: f.userId }} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:text-accent" data-testid="friend-open">
+          {who}
+        </Link>
+      ) : (
+        who
+      )}
       <div className="flex shrink-0 items-center gap-1">
         {children}
         <SafetyMenu rider={{ userId: f.userId, name: f.name }} />
@@ -86,6 +110,17 @@ export function FriendsTab() {
 
   return (
     <div className="space-y-6">
+      {profile && (
+        <Link to="/community/rider/$userId" params={{ userId: profile.userId }} className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 hover:border-line-strong" data-testid="my-profile">
+          <RiderFace rider={{ name: profile.displayName, photo: profile.photo }} />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold">Your profile</div>
+            <div className="text-xs text-ink-dim">Your trophy case, totals and passport, as friends see them</div>
+          </div>
+          <UserCircle className="size-4 text-ink-faint" />
+        </Link>
+      )}
+      <Inbox />
       {profile?.displayName === 'Rider' && (
         <div className="rounded-xl border border-accent/40 bg-accent/5 px-4 py-3 text-sm">
           Friends see you as “Rider”.{' '}

@@ -1,6 +1,7 @@
 // A ride as friends see it: a summary and a little power chart for the feed,
 // and (unless the rider turned it off, share.ts) the full ride page behind it.
 import type { RideSummary } from '../ride/types'
+import { sharedExtras, type RideExtras } from './extras'
 import { cleanText } from './filter'
 import { DEFAULT_SHARE, sharedRide, type SharedRide, type SharePrefs } from './share'
 
@@ -28,6 +29,8 @@ export interface ActivityPush {
   detail: SharedRide | null
   /** Where the ride's charts went in the rider's Storage folder (share.ts sharedStreamsPath); null when charts aren't shared. */
   streamsPath: string | null
+  /** Sir Loin's race, the journey's bridges and climbs, the coach's shout-out (extras.ts sharedExtras); null for none. */
+  extras?: RideExtras | null
 }
 
 /** A ride in the feed, the rider's own or a friend's. Its page (detail and charts) is fetched on its own. */
@@ -83,7 +86,7 @@ export function powerTrace(watts: ArrayLike<number | null>, slices = TRACE_SLICE
 const round1 = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? null : Math.round(x * 10) / 10)
 
 /** What a ride shares, with the rider's choices applied. `streamsPath` is set once the charts are uploaded. */
-export function activityFromRide(ride: RideSummary, trace: number[] | null, prefs: SharePrefs = DEFAULT_SHARE): ActivityPush {
+export function activityFromRide(ride: RideSummary, trace: number[] | null, prefs: SharePrefs = DEFAULT_SHARE, opts: { shoutouts: boolean } = { shoutouts: true }): ActivityPush {
   return {
     rideId: ride.id,
     startedAt: ride.startedAt,
@@ -102,6 +105,7 @@ export function activityFromRide(ride: RideSummary, trace: number[] | null, pref
     powerTrace: trace,
     detail: sharedRide(ride, prefs),
     streamsPath: null,
+    extras: sharedExtras(ride.extras, { shoutout: opts.shoutouts }),
   }
 }
 

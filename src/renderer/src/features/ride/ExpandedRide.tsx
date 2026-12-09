@@ -48,7 +48,7 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: 'map' | '
   }, [onClose])
 
   if (!course || !tick) return null
-  const mapViews = views.filter((v): v is 'map' | '3d' => v !== 'road')
+  const mapViews = views.filter((v): v is 'map' | '3d' => v === 'map' || v === '3d')
   return createPortal(
     <div className={cn('fixed inset-0 z-50 bg-bg text-ink', idle && 'cursor-none')} data-testid="ride-expanded" data-idle={idle || undefined}>
       <Suspense fallback={<div className="size-full bg-panel-2" />}>

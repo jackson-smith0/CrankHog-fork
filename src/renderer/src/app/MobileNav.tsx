@@ -11,7 +11,7 @@ import { chooseRide } from '../features/ride/setup'
 import { useRide } from '../stores/ride'
 import { Dialog } from '../ui/Dialog'
 import { cn } from '../ui/cn'
-import { NAV } from './nav'
+import { badgeText, NAV } from './nav'
 import { useNavItems } from './use-nav'
 
 // Phone layout (under the md breakpoint; the Mac window never gets that
@@ -62,6 +62,10 @@ export function MobileTabBar() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   const MORE = useNavItems().filter((n) => !TABS.has(n.to))
   const waiting = MORE.reduce((n, m) => n + m.badge, 0)
+  // what the dot stands for, item by item ("7 new, 2 waiting")
+  const waitingLabel = MORE.filter((m) => m.badge > 0)
+    .map((m) => m.badgeLabel)
+    .join(', ')
   const inMore = MORE.some((n) => path.startsWith(n.to))
   const tab = ({ to, label, icon: Icon }: (typeof NAV)[number]) => (
     <Link key={to} to={to} activeOptions={{ exact: to === '/' }} className={tabClass} activeProps={tabActive}>
@@ -78,14 +82,14 @@ export function MobileTabBar() {
         <button type="button" onClick={() => setMore(true)} className={cn(tabClass, inMore && 'text-ink [&>svg]:text-accent')}>
           <span className="relative">
             <Menu className="size-5" aria-hidden />
-            {waiting > 0 && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-accent" aria-label={`${waiting} waiting`} />}
+            {waiting > 0 && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-accent" aria-label={waitingLabel} />}
           </span>
           More
         </button>
       </nav>
       <Dialog open={more} onOpenChange={setMore} title="More">
         <div className="grid grid-cols-2 gap-2">
-          {MORE.map(({ to, label, icon: Icon, badge }) => (
+          {MORE.map(({ to, label, icon: Icon, badge, badgeLabel }) => (
             <Link
               key={to}
               to={to}
@@ -95,7 +99,11 @@ export function MobileTabBar() {
             >
               <Icon className="size-4 text-accent" aria-hidden />
               {label}
-              {badge > 0 && <span className="ml-auto rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-on-accent">{badge}</span>}
+              {badge > 0 && (
+                <span className="ml-auto rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-on-accent" aria-label={badgeLabel}>
+                  {badgeText(badge)}
+                </span>
+              )}
             </Link>
           ))}
           <button

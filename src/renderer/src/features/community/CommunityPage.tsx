@@ -1,28 +1,29 @@
 import { useEffect } from 'react'
 import { Tabs } from 'radix-ui'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Medal, Newspaper, Trophy, Users } from 'lucide-react'
+import { Medal, Newspaper, Shield, Trophy, Users } from 'lucide-react'
 import { useCloud } from '../../cloud/runtime'
-import { refreshCommunity, useCommunity } from '../../community/runtime'
+import { refreshCommunity, useCommunity, waitingCount } from '../../community/runtime'
 import { Button } from '../../ui/Button'
 import { PageHeader } from '../../ui/PageHeader'
 import { TierBadge } from '../account/AccountButton'
 import { BoardsTab } from './BoardsTab'
 import { ChallengesTab } from './ChallengesTab'
+import { CrewsTab } from './CrewsTab'
 import { FeedTab } from './FeedTab'
 import { FriendsTab } from './FriendsTab'
 import { SafetyDialogs } from './safety'
 import { Empty } from './shared'
 import { TermsGate } from './TermsGate'
 
-const TABS = ['feed', 'boards', 'challenges', 'friends'] as const
+const TABS = ['feed', 'boards', 'challenges', 'crews', 'friends'] as const
 type Tab = (typeof TABS)[number]
 
 export function CommunityPage() {
   const { tab } = useSearch({ from: '/community' })
   const navigate = useNavigate()
   const status = useCloud((s) => s.status)
-  const incoming = useCommunity((s) => s.friends.filter((f) => f.direction === 'incoming').length)
+  const incoming = useCommunity(waitingCount)
   const current: Tab = (TABS as readonly string[]).includes(tab ?? '') ? (tab as Tab) : 'feed'
   const go = (t: Tab) => void navigate({ to: '/community', search: { tab: t } })
 
@@ -31,7 +32,7 @@ export function CommunityPage() {
     void refreshCommunity()
   }, [status.signedIn, current])
 
-  const header = <PageHeader title="Community" subtitle="Your friends’ rides, the boards, and this month’s challenges." />
+  const header = <PageHeader title="Community" subtitle="Your friends’ rides and profiles, the boards, challenges and crews." />
 
   if (!status.signedIn) {
     return (
@@ -67,6 +68,9 @@ export function CommunityPage() {
             <Tabs.Trigger value="challenges" className={trigger}>
               <Trophy className="size-4" /> Challenges
             </Tabs.Trigger>
+            <Tabs.Trigger value="crews" className={trigger}>
+              <Shield className="size-4" /> Crews
+            </Tabs.Trigger>
             <Tabs.Trigger value="friends" className={trigger}>
               <Users className="size-4" /> Friends
               {incoming > 0 && (
@@ -84,6 +88,9 @@ export function CommunityPage() {
           </Tabs.Content>
           <Tabs.Content value="challenges" className="focus:outline-none">
             <ChallengesTab />
+          </Tabs.Content>
+          <Tabs.Content value="crews" className="focus:outline-none">
+            <CrewsTab />
           </Tabs.Content>
           <Tabs.Content value="friends" className="focus:outline-none">
             <FriendsTab />

@@ -19,6 +19,8 @@ import { formatDate, formatDurationShort } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
 import { HomeHero } from './HomeHero'
 import { HomeProgress } from '../progression/HomeProgress'
+import { HomeCommunity } from '../community/HomeCommunity'
+import { useCommunity } from '../../community/runtime'
 
 const ICONS: Record<AchievementIcon, LucideIcon> = { bike: Bike, flame: Flame, zap: Zap, mountain: Mountain, trophy: Trophy, sunrise: Sunrise, moon: Moon, gauge: Gauge, calendar: Calendar }
 const RETEST_DAYS = 42
@@ -27,6 +29,7 @@ const DAY = 86_400_000
 export function HomePage() {
   const [info, setInfo] = useState<InvokeRes<'app.info'> | null>(null)
   const now = useNow()
+  const meId = useCommunity((s) => s.profile?.userId ?? null)
   useEffect(() => {
     let alive = true
     void window.crankhog.invoke('app.info', {}).then((i) => {
@@ -107,6 +110,8 @@ export function HomePage() {
         />
       </section>
 
+      <HomeCommunity />
+
       <HomeProgress />
 
       {derived?.lastRide && (
@@ -129,6 +134,14 @@ export function HomePage() {
             <h2 className="font-display text-lg font-semibold">Achievements</h2>
             <span className="text-sm text-ink-dim">
               {unlocked.length} of {derived.achievements.length}
+              {meId && (
+                <>
+                  {' · '}
+                  <Link to="/community/rider/$userId" params={{ userId: meId }} className="text-accent underline underline-offset-2" data-testid="trophy-case-link">
+                    Your trophy case
+                  </Link>
+                </>
+              )}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" data-testid="achievements">

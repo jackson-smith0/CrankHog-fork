@@ -41,7 +41,7 @@ const PROFANITY_HINT: Record<CoachPrefs['profanity'], string> = {
 }
 
 const RIDE_ALONG: SegmentedOption<CoachPrefs['rideAlong']>[] = [
-  { value: 'open', label: 'Show', hint: 'You and your coach on a little road.' },
+  { value: 'open', label: 'Show', hint: 'You, your coach and Sir Loin on a 16-bit road.' },
   { value: 'minimized', label: 'Folded', hint: 'A one-line strip with the gap and the mute button.' },
   { value: 'off', label: 'Off', hint: 'Coach lines go back to the cue banner.' },
 ]
@@ -50,7 +50,7 @@ const ON_ROAD: SegmentedOption<CoachPrefs['onRoad']>[] = [
   { value: 'alongside', label: 'Beside you', hint: 'Right next to you the whole ride.' },
   { value: 'average', label: 'Your average', hint: 'Holding your average power for the ride: above it you pull away, below it they do.' },
   { value: 'target', label: 'The target', hint: "Holding the workout's target (an easy pace on a free ride): push harder and you drop them." },
-  { value: 'off', label: 'Not shown', hint: 'No coach on the 3D road. The 2D ride-along still has them beside you.' },
+  { value: 'off', label: 'Not shown', hint: 'No coach on the 3D road. The Pixel Road still has them beside you.' },
 ]
 
 function PersonaTile({ meta, selected, onPick, sub }: { meta: PersonaMeta; selected: boolean; onPick: () => void; sub?: string }) {
@@ -245,10 +245,10 @@ export function CoachSection() {
         <Field label="Profanity" hint={persona === PROFESSIONAL ? 'Professional never swears, whatever you pick.' : PROFANITY_HINT[c.profanity]}>
           <Segmented ariaLabel="Profanity" value={c.profanity} options={PROFANITY} onChange={(v) => set({ profanity: v })} />
         </Field>
-        <Field label="2D ride-along" hint="A little flat road on the ride screen where your coach bikes with you and says their lines. You can fold it during a ride.">
-          <Segmented ariaLabel="2D ride-along" value={c.rideAlong} options={RIDE_ALONG} onChange={(v) => set({ rideAlong: v })} />
+        <Field label="Pixel road" hint="A 16-bit road on the ride screen where your coach bikes with you and says their lines. You can fold it during a ride.">
+          <Segmented ariaLabel="Pixel road" value={c.rideAlong} options={RIDE_ALONG} onChange={(v) => set({ rideAlong: v })} />
         </Field>
-        <Field label="Where the coach rides" hint="On the 3D road and in the 2D ride-along.">
+        <Field label="Where the coach rides" hint="On the 3D road and on the Pixel Road.">
           <Segmented ariaLabel="Where the coach rides" value={c.onRoad} options={ON_ROAD} onChange={(v) => set({ onRoad: v })} />
         </Field>
         <Field

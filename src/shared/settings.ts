@@ -2,6 +2,7 @@
 // Rides, workouts, the athlete profile and FTP history live in the renderer's
 // IndexedDB; this file holds what main needs at startup or across windows.
 import { z } from 'zod'
+import { DEFAULT_OUTFIT } from '@core/wardrobe'
 
 export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan'])
 
@@ -116,7 +117,7 @@ export const JourneyPrefsSchema = z.object({
   gps: z.boolean().default(true),
   /** The journey "continue" carries on. */
   activeId: z.string().max(80).nullable().default(null),
-  /** What the ride screen's panel shows on a journey: the coach's road (the ride-along), the map, or the map in 3D. */
+  /** What the ride screen's panel shows on a journey: the 2D view ('road', the Pixel Road since it replaced the old flat ride-along), the map, or the map in 3D. */
   view: z.enum(['road', 'map', '3d']).default('3d'),
   /**
    * A real map under the journey (OpenFreeMap tiles and AWS terrain, src/shared/map-tiles.ts): for the famous
@@ -189,6 +190,50 @@ export const CommunityPrefsSchema = z.object({
   termsAsked: z.string().max(20).nullable().default(null),
   /** "Not now" to the terms turned sharing off; agreeing later turns it back on. */
   sharingPaused: z.boolean().default(false),
+  /** The profile card friends see: lifetime totals, awards, the year of training, form, journeys (core/community/profile-card.ts). */
+  awards: z.boolean().default(true),
+  /** The next race on the profile, with a countdown friends can cheer (off until the rider turns it on). */
+  shareRace: z.boolean().default(false),
+  /** The rider's status line on their profile. */
+  status: z.string().max(80).nullable().default(null),
+  /** Up to three awards at the front of the trophy case. */
+  pinned: z.array(z.string().max(80)).max(3).default([]),
+  /** The coach writes a line for each best and friends see it on the ride (needs AI set up; off until turned on). */
+  shoutouts: z.boolean().default(false),
+  /** When each friends award step ('kudos-cannon#2') was first seen here, so it keeps its date. */
+  awardDates: z.record(z.string().max(80), z.number()).default({}),
+  /** The week whose Monday recap the rider put away ('2026-W50'). */
+  recapSeen: z.string().max(10).nullable().default(null),
+})
+
+/** An outfit slot: an id this version can't hold (a later version's, or a bad value) is worn as the slot's default. */
+const outfitSlot = (fallback: string) => z.string().max(40).catch(fallback)
+
+/** A list of ids: an entry this version can't hold is dropped on its own, and only the last `max` are kept (newest last). */
+const idList = (maxChars: number, max: number) =>
+  z
+    .preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.length <= maxChars).slice(-max) : v), z.array(z.string().max(maxChars)).max(max))
+    .catch([])
+
+/**
+ * The rider's wardrobe (core/wardrobe): what they've chosen to wear, the secrets they've found, and the unlocks they've
+ * already seen on the Wardrobe page (the nav badge counts the rest). What's open is worked out from their rides, never
+ * stored; a choice that isn't open is worn as the default. On load, each field falls back on its own (`.catch`), so
+ * one value this version can't hold never resets the rider's other settings. A patch holds each field to the plain
+ * rules instead, and leaves out one that breaks them (a slot it can't hold leaves the whole outfit out, a list too
+ * long is left out whole), so a bad value never rejects the rest of the patch or replaces what's there.
+ */
+export const WardrobePrefsSchema = z.object({
+  outfit: z
+    .object({
+      helmet: outfitSlot(DEFAULT_OUTFIT.helmet),
+      jersey: outfitSlot(DEFAULT_OUTFIT.jersey),
+      pants: outfitSlot(DEFAULT_OUTFIT.pants),
+      bike: outfitSlot(DEFAULT_OUTFIT.bike),
+    })
+    .catch({ ...DEFAULT_OUTFIT }),
+  secrets: idList(32, 8),
+  seen: idList(40, 200),
 })
 
 export const AppSettingsSchema = z.object({
@@ -247,6 +292,7 @@ export const AppSettingsSchema = z.object({
   groupRides: GroupRidePrefsSchema.default(GroupRidePrefsSchema.parse({})),
   cloud: CloudPrefsSchema.default(CloudPrefsSchema.parse({})),
   community: CommunityPrefsSchema.default(CommunityPrefsSchema.parse({})),
+  wardrobe: WardrobePrefsSchema.default(WardrobePrefsSchema.parse({})).catch(() => WardrobePrefsSchema.parse({})),
 })
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>
@@ -296,7 +342,34 @@ export function migrateStoredSettings(raw: unknown): unknown {
   }
 }
 
-const unwrapDefault = (schema: z.ZodType): z.ZodType => (schema instanceof z.ZodDefault ? (schema.unwrap() as z.ZodType) : schema)
+/** A field without its default and its fallback, and whether it had a fallback (`.catch`). */
+function bare(schema: z.ZodType): { inner: z.ZodType; fallback: boolean } {
+  let inner = schema
+  let fallback = false
+  for (;;) {
+    if (inner instanceof z.ZodDefault) inner = inner.unwrap() as z.ZodType
+    else if (inner instanceof z.ZodCatch) {
+      inner = inner.unwrap() as z.ZodType
+      fallback = true
+    } else return { inner, fallback }
+  }
+}
+
+/**
+ * A field with a fallback as a patch holds it: without the clean-up it gets on load (a list's entries dropped one by
+ * one), and an object without its fields' own fallbacks, so a value that breaks a rule is left out whole.
+ */
+function strict(schema: z.ZodType): z.ZodType {
+  if (schema instanceof z.ZodPipe && schema.in instanceof z.ZodTransform) return strict(schema.out as z.ZodType)
+  if (schema instanceof z.ZodObject) {
+    const shape = schema.shape as Record<string, z.ZodType>
+    return z.object(Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, strict(bare(v).inner)])))
+  }
+  return schema
+}
+
+/** Optional in a patch; a field with a fallback leaves a bad value out of the patch instead of resetting what's there. */
+const optional = (inner: z.ZodType, fallback: boolean): z.ZodType => (fallback ? strict(inner).optional().catch(undefined) : inner.optional())
 
 /**
  * A field of the patch: optional, with no default, and for a nested object
@@ -304,12 +377,18 @@ const unwrapDefault = (schema: z.ZodType): z.ZodType => (schema instanceof z.Zod
  * patch carries exactly what the caller sent.
  */
 function patchField(schema: z.ZodType): z.ZodType {
-  const inner = unwrapDefault(schema)
+  const { inner, fallback } = bare(schema)
   if (inner instanceof z.ZodObject) {
     const shape = inner.shape as Record<string, z.ZodType>
-    return z.object(Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, unwrapDefault(v).optional()]))).optional()
+    const fields = Object.entries(shape).map(([k, v]) => {
+      const b = bare(v)
+      return [k, optional(b.inner, b.fallback)]
+    })
+    // a group's fields are left out one by one; a group that isn't an object at all is left out whole
+    const group = z.object(Object.fromEntries(fields)).optional()
+    return fallback ? group.catch(undefined) : group
   }
-  return inner.optional()
+  return optional(inner, fallback)
 }
 
 const { version: _version, ...settingsShape } = AppSettingsSchema.shape

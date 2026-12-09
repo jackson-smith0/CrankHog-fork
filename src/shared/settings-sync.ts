@@ -40,6 +40,7 @@ export const SETTINGS_SYNC: Record<keyof AppSettings, Where> = {
   journeys: 'rider',
   groupRides: 'rider',
   community: 'rider',
+  wardrobe: 'rider',
 }
 
 /** Fields inside a rider-level group that still belong to the device: the Mac voice, and whether this Mac has the natural voices. */
@@ -105,6 +106,45 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
   }
   if (local !== undefined && !same(remote, local) && same(remote, fallback) && !same(local, fallback)) return { value: local, kept: true }
   return { value: remote, kept: false }
+}
+
+/**
+ * The shape of the rider settings this version puts in the account's copy. Bump it whenever a rider setting is added,
+ * removed or moved to the device. A device on a newer shape puts back what an older one left out of the account's copy
+ * (its schema drops settings it doesn't know); an older one never pushes back over a newer copy, so two versions never
+ * push back and forth. Copies from before the wardrobe say no shape, and count as older.
+ */
+export const RIDER_SETTINGS_VERSION = 1
+
+/** Where the account's copy says its shape. Not a setting: every version's settings schema drops it from a patch. */
+const SHAPE_KEY = '#version'
+
+/** The rider's settings as they go in the account's copy, with the shape of this version's (or `version`'s). */
+export function riderRecord(s: AppSettings, version = RIDER_SETTINGS_VERSION): Record<string, unknown> {
+  return { ...riderSettings(s), [SHAPE_KEY]: version }
+}
+
+/** The settings in an account's copy, without its shape. */
+export function recordSettings(data: unknown): AppSettingsPatch {
+  if (!isObject(data)) return {}
+  const { [SHAPE_KEY]: _shape, ...settings } = data
+  return settings as AppSettingsPatch
+}
+
+/** The shape an account's copy says it has: 0 for a copy from before shapes were recorded. */
+export function recordVersion(data: unknown): number {
+  const v = isObject(data) ? data[SHAPE_KEY] : undefined
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0
+}
+
+/**
+ * Whether `local` holds a setting that `remote` leaves out altogether: a whole group, or a field in one. Only as deep
+ * as mergeSettings keeps what a patch leaves out; anything deeper is replaced whole and refilled with its defaults, so
+ * a field missing there isn't one this device kept.
+ */
+export function lacksSettings(remote: unknown, local: unknown, depth = 2): boolean {
+  if (depth === 0 || !isObject(local) || !isObject(remote)) return false
+  return Object.entries(local).some(([k, v]) => v !== undefined && (remote[k] === undefined || lacksSettings(remote[k], v, depth - 1)))
 }
 
 /**

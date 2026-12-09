@@ -8,6 +8,7 @@ import { ridersOf } from '../../community/riders'
 import { useCommunity } from '../../community/runtime'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
+import { CustomChallenges } from './CustomChallenges'
 import { Empty, RiderFace } from './shared'
 
 const amount = (kind: ChallengeKind, v: number, units: UnitSystem): string =>
@@ -75,6 +76,7 @@ export function ChallengesTab() {
   if (error) return <Empty title="Couldn't load the challenges">{error}</Empty>
   if (!acts) return <div className="py-10 text-center text-sm text-ink-dim">Loading…</div>
   return (
+    <>
     <div className="grid gap-4 lg:grid-cols-3">
       {challenges.map((c) => {
         const joined = entries.some((e) => e.challengeId === c.id && e.userId === me)
@@ -125,5 +127,7 @@ export function ChallengesTab() {
         )
       })}
     </div>
+    <CustomChallenges />
+    </>
   )
 }
