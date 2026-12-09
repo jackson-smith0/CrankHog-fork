@@ -2,6 +2,7 @@
 // Rides, workouts, the athlete profile and FTP history live in the renderer's
 // IndexedDB; this file holds what main needs at startup or across windows.
 import { z } from 'zod'
+import { DEFAULT_OUTFIT } from '@core/wardrobe'
 
 export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan'])
 
@@ -205,6 +206,24 @@ export const CommunityPrefsSchema = z.object({
   recapSeen: z.string().max(10).nullable().default(null),
 })
 
+/**
+ * The rider's wardrobe (core/wardrobe): what they've chosen to wear, the secrets they've found, and the unlocks they've
+ * already seen on the Wardrobe page (the nav badge counts the rest). What's open is worked out from their rides, never
+ * stored; a choice that isn't open is worn as the default.
+ */
+export const WardrobePrefsSchema = z.object({
+  outfit: z
+    .object({
+      helmet: z.string().max(40).default(DEFAULT_OUTFIT.helmet),
+      jersey: z.string().max(40).default(DEFAULT_OUTFIT.jersey),
+      pants: z.string().max(40).default(DEFAULT_OUTFIT.pants),
+      bike: z.string().max(40).default(DEFAULT_OUTFIT.bike),
+    })
+    .default({ ...DEFAULT_OUTFIT }),
+  secrets: z.array(z.string().max(32)).max(8).default([]),
+  seen: z.array(z.string().max(40)).max(200).default([]),
+})
+
 export const AppSettingsSchema = z.object({
   version: z.literal(1).default(1),
   /** One remembered device per role, auto-selected on launch. */
@@ -261,6 +280,7 @@ export const AppSettingsSchema = z.object({
   groupRides: GroupRidePrefsSchema.default(GroupRidePrefsSchema.parse({})),
   cloud: CloudPrefsSchema.default(CloudPrefsSchema.parse({})),
   community: CommunityPrefsSchema.default(CommunityPrefsSchema.parse({})),
+  wardrobe: WardrobePrefsSchema.default(WardrobePrefsSchema.parse({})),
 })
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>

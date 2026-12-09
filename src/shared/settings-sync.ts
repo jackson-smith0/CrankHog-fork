@@ -40,6 +40,7 @@ export const SETTINGS_SYNC: Record<keyof AppSettings, Where> = {
   journeys: 'rider',
   groupRides: 'rider',
   community: 'rider',
+  wardrobe: 'rider',
 }
 
 /** Fields inside a rider-level group that still belong to the device: the Mac voice, and whether this Mac has the natural voices. */
