@@ -108,6 +108,9 @@ const DEFS: Def[] = [
   { id: 'night-owl', title: 'Night owl', description: 'Start a ride after 9 pm.', icon: 'moon', eval: (c) => first(c.rides, (r) => localHour(r, c.offset(r)) >= 21) },
 ]
 
+/** An achievement's description, by id ('Start a ride before 6 am.'). */
+export const achievementDescription = (id: string): string | undefined => DEFS.find((d) => d.id === id)?.description
+
 export function computeAchievements(input: { rides: readonly AchievementRide[]; ftp: readonly AchievementFtp[]; weightKg: number }): Achievement[] {
   const rides = input.rides.filter((r) => !r.simulated).sort((a, b) => a.startedAt - b.startedAt)
   const ftp = [...input.ftp].sort((a, b) => a.date - b.date)

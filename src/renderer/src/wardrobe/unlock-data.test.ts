@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RideSummary } from '@core/ride/types'
 import { newlyUnlocked } from '@core/wardrobe'
 import { freshUnlocks } from './store'
-import { unlockInput, unlocksOf, type UnlockData } from './unlock-data'
+import { finishingRide, unlockInput, unlocksOf, type UnlockData } from './unlock-data'
 
 const ride = (id: string, over: Partial<RideSummary> = {}): RideSummary =>
   ({
@@ -20,7 +20,7 @@ const ride = (id: string, over: Partial<RideSummary> = {}): RideSummary =>
     ...over,
   }) as RideSummary
 
-const data = (rides: RideSummary[], over: Partial<UnlockData> = {}): UnlockData => ({ rides, ftp: [], weightKg: 75, journeysFinished: 0, secrets: [], ...over })
+const data = (rides: RideSummary[], over: Partial<UnlockData> = {}): UnlockData => ({ rides, ftp: [], weightKg: 75, journeysFinishedBy: [], secrets: [], ...over })
 
 describe('the wardrobe’s unlock data', () => {
   it('maps rides with their distance, climb and kind, and leaves simulated ones to the rules', () => {
@@ -40,6 +40,36 @@ describe('the wardrobe’s unlock data', () => {
   it('says what one ride unlocked, by taking it back out', () => {
     const d = data([ride('a'), ride('b'), ride('c')])
     expect(newlyUnlocked(unlocksOf(d, 'c'), unlocksOf(d))).toEqual(['jersey.plain-blue', 'pants.plain-white'])
+  })
+
+  it('lists the FTP a ride set and the journey it finished on that ride, and only there', () => {
+    const test = ride('t', { kind: 'ftp-test', startedAt: Date.UTC(2026, 0, 6, 9) })
+    const d = data([ride('a'), ride('b'), test], {
+      ftp: [
+        { date: Date.UTC(2025, 11, 1), ftpW: 250 },
+        { date: test.startedAt, ftpW: 320, rideId: 't' },
+      ],
+      journeysFinishedBy: ['b'],
+    })
+    // 320 W at 75 kg is 4.27 W/kg: the visor came with the test that set it
+    expect(newlyUnlocked(unlocksOf(d, 't'), unlocksOf(d))).toEqual(expect.arrayContaining(['helmet.leather', 'helmet.visor']))
+    // the Track bike came with the ride that finished the journey
+    expect(newlyUnlocked(unlocksOf(d, 'b'), unlocksOf(d))).toContain('bike.track')
+    expect(newlyUnlocked(unlocksOf(d, 'a'), unlocksOf(d))).not.toContain('bike.track')
+    expect(newlyUnlocked(unlocksOf(d, 'a'), unlocksOf(d))).not.toContain('helmet.visor')
+    // a journey whose finishing ride isn't known stays finished whichever ride is taken out
+    expect(unlocksOf({ ...d, journeysFinishedBy: [null] }, 'b').unlocked.has('bike.track')).toBe(true)
+  })
+
+  it('finds the ride that took a journey to its end', () => {
+    const rides = [
+      { rideId: 'a', at: 10, fromM: 0, toM: 600 },
+      { rideId: 'b', at: 20, fromM: 600, toM: 999.5 },
+      { rideId: 'c', at: 30, fromM: 0, toM: 1000 },
+    ]
+    expect(finishingRide({ lengthM: 1000, finishedAt: 20, rides })).toBe('b')
+    expect(finishingRide({ lengthM: 1000, finishedAt: 10, rides: rides.slice(0, 1) })).toBe('a')
+    expect(finishingRide({ lengthM: 1000, finishedAt: 5, rides: [] })).toBeNull()
   })
 
   it('counts as fresh only earned items the rider has not seen, never the free ones', () => {

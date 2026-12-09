@@ -1,4 +1,5 @@
 import { computeAchievements, type AchievementFtp } from '@core/metrics/achievements'
+import type { Journey } from '@core/journeys/progress'
 import type { RideSummary } from '@core/ride/types'
 import { computeUnlocks, type UnlockInput, type Unlocks } from '@core/wardrobe'
 
@@ -8,20 +9,29 @@ import { computeUnlocks, type UnlockInput, type Unlocks } from '@core/wardrobe'
 
 export interface UnlockData {
   rides: readonly RideSummary[]
-  ftp: readonly AchievementFtp[]
+  /** FTP history; an entry a ride set (an FTP test's) names it. */
+  ftp: readonly (AchievementFtp & { rideId?: string })[]
   weightKg: number
-  journeysFinished: number
+  /** The ride that finished each finished journey, or null where that isn't known. */
+  journeysFinishedBy: readonly (string | null)[]
   secrets: readonly string[]
+}
+
+/** The ride that took a finished journey to its end: the first to reach it, or the one that ended when it finished. */
+export function finishingRide(j: Pick<Journey, 'lengthM' | 'finishedAt' | 'rides'>): string | null {
+  const ride = j.rides.find((r) => r.toM >= j.lengthM - 1) ?? j.rides.find((r) => r.at === j.finishedAt)
+  return ride?.rideId ?? null
 }
 
 const offsetAt = (t: number) => -new Date(t).getTimezoneOffset()
 
-/** The unlock input, optionally as if one ride had never happened. */
+/** The unlock input, optionally as if one ride had never happened: without the ride, the FTP it set or the journey it finished. */
 export function unlockInput(data: UnlockData, withoutRideId?: string): UnlockInput {
-  const rides = data.rides.filter((r) => r.id !== withoutRideId)
+  const notIt = (id: string | null | undefined) => withoutRideId === undefined || id !== withoutRideId
+  const rides = data.rides.filter((r) => notIt(r.id))
   const achievements = computeAchievements({
     rides: rides.map((r) => ({ startedAt: r.startedAt, movingS: r.movingS, kj: r.kj, tss: r.tss, kind: r.kind, simulated: r.simulated, mmp: r.mmp ?? [], utcOffsetMin: offsetAt(r.startedAt) })),
-    ftp: data.ftp,
+    ftp: data.ftp.filter((f) => notIt(f.rideId)),
     weightKg: data.weightKg,
   })
   return {
@@ -36,7 +46,7 @@ export function unlockInput(data: UnlockData, withoutRideId?: string): UnlockInp
       utcOffsetMin: offsetAt(r.startedAt),
     })),
     achievements: new Set(achievements.filter((a) => a.unlockedAt !== null).map((a) => a.id)),
-    journeysFinished: data.journeysFinished,
+    journeysFinished: data.journeysFinishedBy.filter(notIt).length,
     secrets: data.secrets,
   }
 }

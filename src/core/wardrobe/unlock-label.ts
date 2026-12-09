@@ -1,4 +1,5 @@
 import { challengesFor } from '../community/boards'
+import { achievementDescription } from '../metrics/achievements'
 import { distanceUnit, elevationUnit, type UnitSystem } from '../units'
 import type { Unlock } from './unlock'
 import type { Progress } from './unlocks'
@@ -8,14 +9,42 @@ import type { Progress } from './unlocks'
 const KM_PER_MI = 1.609344
 const FT_PER_M = 3.28084
 
-const grouped = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-const km = (n: number, u: UnitSystem): string => `${grouped(u === 'imperial' ? n / KM_PER_MI : n)} ${distanceUnit(u)}`
-const metres = (n: number, u: UnitSystem): string => `${grouped(u === 'imperial' ? n * FT_PER_M : n)} ${elevationUnit(u)}`
+const group = (whole: number): string => String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+// Progress is shown rounded down and targets rounded up, so a locked item never reads as done ("621 of 621 mi").
+// The nudge keeps float error from taking a whole number down (or up) by one.
+const down = (n: number): string => group(Math.floor(n + 1e-9))
+const up = (n: number): string => group(Math.ceil(n - 1e-9))
+const toMi = (km: number, u: UnitSystem): number => (u === 'imperial' ? km / KM_PER_MI : km)
+const toFt = (m: number, u: UnitSystem): number => (u === 'imperial' ? m * FT_PER_M : m)
+const km = (n: number, u: UnitSystem): string => `${up(toMi(n, u))} ${distanceUnit(u)}`
+const metres = (n: number, u: UnitSystem): string => `${up(toFt(n, u))} ${elevationUnit(u)}`
 
-const ACHIEVEMENTS: Record<string, string> = {
-  'ftp-test': 'Finish an FTP test',
+/** Achievements whose own description doesn't read as something to do. */
+const ACHIEVEMENT_LABEL: Record<string, string> = {
   'wkg-4': 'Reach 4 W/kg',
-  'early-bird,night-owl': 'Ride before 6 am and after 10 pm',
+}
+
+/** The leading words two lines share ("Start a ride"). */
+function sharedWords(a: string, b: string): string {
+  const x = a.split(' ')
+  const y = b.split(' ')
+  let n = 0
+  while (n < x.length && n < y.length && x[n] === y[n]) n++
+  return x.slice(0, n).join(' ')
+}
+
+/**
+ * Every one of some achievements, in their own words so the two never drift apart: "Start a ride before 6 am, and one
+ * after 9 pm".
+ */
+function achievementsLabel(ids: readonly string[]): string {
+  const lines = ids.map((id) => ACHIEVEMENT_LABEL[id] ?? achievementDescription(id)?.replace(/\.$/, '') ?? `Earn ${id}`)
+  const [first = '', ...rest] = lines
+  const more = rest.map((l) => {
+    const same = sharedWords(first, l)
+    return / a ride$/.test(same) ? `one ${l.slice(same.length + 1)}` : l.charAt(0).toLowerCase() + l.slice(1)
+  })
+  return [first, ...more].join(', and ')
 }
 
 const SOLO: Record<Extract<Unlock, { kind: 'solo' }>['id'], (u: UnitSystem) => string> = {
@@ -32,16 +61,16 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
     case 'free':
       return 'Free'
     case 'rides':
-      return rule.count === 1 ? 'Finish your first ride' : `Finish ${grouped(rule.count)} rides`
+      return rule.count === 1 ? 'Finish your first ride' : `Finish ${up(rule.count)} rides`
     case 'hours':
-      return `Ride ${grouped(rule.hours)} h in total`
+      return `Ride ${up(rule.hours)} h in total`
     case 'distance':
       return `Ride ${km(rule.km, units)} in total`
     case 'achievement':
-      return ACHIEVEMENTS[rule.ids.join(',')] ?? `Earn ${rule.ids.join(' and ')}`
+      return achievementsLabel(rule.ids)
     case 'month-goal':
       if (rule.goal === 'distance') return `Ride ${km(goal('distance') / 1000, units)} in a month`
-      if (rule.goal === 'time') return `Ride ${grouped(goal('time') / 3600)} h in a month`
+      if (rule.goal === 'time') return `Ride ${up(goal('time') / 3600)} h in a month`
       return `Climb ${metres(goal('climb'), units)} in a month`
     case 'solo':
       return SOLO[rule.id](units)
@@ -50,28 +79,27 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
   }
 }
 
-const km2 = (n: number, u: UnitSystem): string => grouped(u === 'imperial' ? n / KM_PER_MI : n)
-const m2 = (n: number, u: UnitSystem): string => grouped(u === 'imperial' ? n * FT_PER_M : n)
-
 /** How far along a locked item is, in a line ("36 of 100 h"), from computeUnlocks' progress (km, h, m and counts). */
 export function progressLabel(rule: Unlock, p: Progress, units: UnitSystem): string {
   const of = (a: string, b: string, unit: string) => `${a} of ${b}${unit ? ` ${unit}` : ''}`
+  const dist = () => of(down(toMi(p.value, units)), up(toMi(p.target, units)), distanceUnit(units))
+  const climb = () => of(down(toFt(p.value, units)), up(toFt(p.target, units)), elevationUnit(units))
   switch (rule.kind) {
     case 'rides':
-      return of(grouped(p.value), grouped(p.target), 'rides')
+      return of(down(p.value), up(p.target), 'rides')
     case 'hours':
-      return of(grouped(p.value), grouped(p.target), 'h')
+      return of(down(p.value), up(p.target), 'h')
     case 'distance':
-      return of(km2(p.value, units), km2(p.target, units), distanceUnit(units))
+      return dist()
     case 'month-goal':
-      if (rule.goal === 'distance') return `Best month ${of(km2(p.value, units), km2(p.target, units), distanceUnit(units))}`
-      if (rule.goal === 'time') return `Best month ${of(grouped(p.value), grouped(p.target), 'h')}`
-      return `Best month ${of(m2(p.value, units), m2(p.target, units), elevationUnit(units))}`
+      if (rule.goal === 'distance') return `Best month ${dist()}`
+      if (rule.goal === 'time') return `Best month ${of(down(p.value), up(p.target), 'h')}`
+      return `Best month ${climb()}`
     case 'solo':
-      if (rule.id === 'climb-2000') return `Best ${of(m2(p.value, units), m2(p.target, units), elevationUnit(units))}`
-      if (rule.id === 'streak-7') return `Best ${of(grouped(p.value), grouped(p.target), 'days')}`
-      if (rule.id === 'workout-2h') return `Longest workout ${of(String(Math.round(p.value * 10) / 10), grouped(p.target), 'h')}`
-      return of(grouped(p.value), grouped(p.target), '')
+      if (rule.id === 'climb-2000') return `Best ${climb()}`
+      if (rule.id === 'streak-7') return `Best ${of(down(p.value), up(p.target), 'days')}`
+      if (rule.id === 'workout-2h') return `Longest workout ${of(String(Math.floor(p.value * 10 + 1e-9) / 10), up(p.target), 'h')}`
+      return of(down(p.value), up(p.target), '')
     default:
       return ''
   }

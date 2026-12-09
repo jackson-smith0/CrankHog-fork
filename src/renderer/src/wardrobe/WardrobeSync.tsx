@@ -5,7 +5,7 @@ import { currentProfile, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-rep
 import { db } from '../db/db'
 import { useSettings } from '../stores/settings'
 import { freshUnlocks, WARDROBE_ACCENT, wardrobeStore } from './store'
-import { unlocksOf } from './unlock-data'
+import { finishingRide, unlocksOf } from './unlock-data'
 
 // Keeps the wardrobe store in step with the rider's rides, journeys and
 // settings. Mounted once, at the root; draws nothing.
@@ -13,8 +13,8 @@ import { unlocksOf } from './unlock-data'
 export function WardrobeSync() {
   const wardrobe = useSettings((s) => s.wardrobe)
   const base = useLiveQuery(async () => {
-    const [rides, ftp, profile, finished] = await Promise.all([db().rides.toArray(), ftpHistory(), currentProfile(), db().journeys.filter((j) => j.finishedAt !== null).count()])
-    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, journeysFinished: finished }
+    const [rides, ftp, profile, finished] = await Promise.all([db().rides.toArray(), ftpHistory(), currentProfile(), db().journeys.filter((j) => j.finishedAt !== null).toArray()])
+    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, journeysFinishedBy: finished.map(finishingRide) }
   }, [])
 
   useEffect(() => {
