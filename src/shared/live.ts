@@ -17,6 +17,8 @@ export interface LiveTrainer {
   /** Route/manual grade before scaling. */
   rawGradePct: number | null
   resistancePct: number | null
+  /** The virtual gear (1 to 24) while virtual gears are on, else null. It changes the grade only in SIM. */
+  gear: number | null
   targetHr: number | null
   intensityPct: number
   guard: TrainerGuard
@@ -72,6 +74,7 @@ export const EMPTY_FRAME: LiveFrame = {
     gradePct: null,
     rawGradePct: null,
     resistancePct: null,
+    gear: null,
     targetHr: null,
     intensityPct: 100,
     guard: 'none',

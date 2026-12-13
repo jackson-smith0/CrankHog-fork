@@ -24,6 +24,21 @@ export function TrainerSection() {
         </Field>
       </Section>
 
+      <Section
+        title="Virtual gears"
+        description="For a trainer you ride in one gear, like a Zwift Cog. In SIM mode, on routes, free rides and the free parts of workouts, the gear changes how hard the trainer feels, as a real gear would. Shift with ] and [ during a ride."
+      >
+        <Field label="Virtual gears" hint="Leave this off if you shift your bike's own gears.">
+          <Switch checked={t.virtualGears} onChange={(v) => set({ virtualGears: v })} label={t.virtualGears ? 'On' : 'Off'} />
+        </Field>
+        <Field label="Start gear" hint="Of 24. Gear 12 is about 22 km/h at 90 rpm.">
+          <Slider ariaLabel="Start gear" value={t.startGear} min={1} max={24} step={1} format={(v) => `${v}`} onChange={(v) => set({ startGear: v })} />
+        </Field>
+        <Field label="Wheel circumference" hint="2105 mm is a 700×25c tyre. It sets how fast a gear goes at a cadence.">
+          <NumberInput value={t.wheelCircMm} onChange={(v) => v && set({ wheelCircMm: Math.round(v) })} unit="mm" min={1500} max={2400} step={1} />
+        </Field>
+      </Section>
+
       <Section title="ERG behaviour" description="Protections against the classic ERG annoyances.">
         <Field label="Soft start" hint="Ramp into the target after starting, resuming or recovering.">
           <Slider ariaLabel="Soft start" value={t.ergSoftStartS} min={0} max={30} step={1} format={(v) => (v === 0 ? 'off' : `${v} s`)} onChange={(v) => set({ ergSoftStartS: v })} />

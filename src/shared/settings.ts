@@ -26,6 +26,12 @@ export const TrainerPrefsSchema = z.object({
   autoPause: z.boolean().default(true),
   /** With power pedals connected, correct ERG so the pedals read the target. */
   powerMatch: z.boolean().default(true),
+  /** Virtual gears in SIM mode, for a trainer ridden in one gear (a Zwift Cog). Off: the road's grade as it is. */
+  virtualGears: z.boolean().default(false),
+  /** The gear a ride starts in, 1 to 24 (src/core/control/virtual-gears.ts). */
+  startGear: z.number().int().min(1).max(24).default(12),
+  /** Wheel circumference for virtual speed in a gear, mm (2105 = 700×25c). */
+  wheelCircMm: z.number().int().min(1500).max(2400).default(2105),
 })
 
 export const CoachPrefsSchema = z.object({

@@ -103,6 +103,7 @@ It's a data-obsessed indoor cycling trainer for macOS, and [for your phone or an
   - **Free ride**, a **route** or a **workout**, each a short list away.
   - While you ride, the button shows your moving time, and a little rider laps the velodrome on it.
 - **Just ride.** ERG (the trainer holds the watts), Level (fixed resistance), Slope (a virtual gradient) or HR (the trainer adjusts watts to hold your heart rate). Switch any time with `M`.
+- **Virtual gears.** For a trainer ridden in one gear, like a Zwift Cog: 24 gears in Slope mode, on routes, free rides and the free parts of workouts, shifted with `]` and `[` or the buttons by the gradient. Turn them on in **Settings → Trainer feel**. CrankHog measures your real gear from your cadence and the trainer's speed, so there's nothing to set up. Shifting from a Zwift Click is coming.
 - **ERG manners.**
   - A 10-second soft start.
   - A "spiral of death" guard: once you're riding, resistance is released if your cadence collapses below 45 rpm, and comes back once you hold 55. A standing start never trips it.
@@ -312,6 +313,7 @@ Apple doesn't let any iPhone browser use Bluetooth devices, so the iPhone app ca
 | `B` | Back: restart this interval (twice for the previous one) |
 | `E` | Extend this interval by 30 s |
 | `M` | Cycle trainer mode |
+| `]` / `[` | Shift a virtual gear up or down in Slope (with virtual gears on); otherwise like `↑` / `↓` |
 | `C` | Mute the coach |
 | `F` | Fill the window with the map or 3D view, and back (`Esc` also leaves) |
 | `N` / `Shift+N` / `P` | Next / previous track, play / pause music |

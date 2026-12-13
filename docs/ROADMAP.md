@@ -36,6 +36,7 @@ The build ran in milestones. Each one had to pass `npm run check` and `npm run e
   - Coaching personas with voice, spice and guardrails. There are ten now, including The Donald, who was added later.
 - **M9 AI.** Claude, OpenAI and Ollama; debriefs, coach chat, the workout generator, and fresh coach lines.
 - **M10 Long tail.** PowerMatch, Headwind fan control, live RMSSD and DFA-α1, the app icon, a light theme, metric/imperial units, and talking bobblehead caricatures for the two parodies.
+- **Virtual gears** on any FTMS trainer in Slope mode (December 2026): 24 gears, each turned into the grade that makes the trainer feel like that gear at the rider's speed. Shifted with `]` / `[` and on-screen buttons.
 
 ## Next: needs a real KICKR and HR strap
 
@@ -55,8 +56,7 @@ The build ran in milestones. Each one had to pass `npm run check` and `npm run e
 ## Backlog (researched, not scheduled)
 
 - Your own route video synced to speed (GoPro GPS telemetry → playback rate = speed ÷ filmed speed)
-- Virtual gearing on FTMS trainers (a gradient offset per virtual gear)
-- Zwift Click / Bluetooth remotes (OpenBikeControl)
+- Zwift Click / Bluetooth remotes (OpenBikeControl). Virtual gears are in (`src/core/control/virtual-gears.ts`), and a Click shift only has to call `shift()` in `src/renderer/src/runtime/shifting.ts`. The driver waits on a capture of a real Click v2 (its service, handshake and button frames). Click v1 encrypts its buttons and comes after.
 - Chase-bot intervals (a pacer bot instead of ERG)
 - A morning HRV readiness check (2-minute RR recording against a baseline)
 - A DFA-α1 aerobic threshold finder
