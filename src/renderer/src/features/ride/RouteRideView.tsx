@@ -32,6 +32,8 @@ import { useNow } from '../../ui/useNow'
 import { CueBanner } from './CueBanner'
 import { GuardBanner } from './GuardBanner'
 import { RecordingBar } from './RecordingBar'
+import { GearControl } from './GearControl'
+import { useShift } from './useShift'
 
 type TrainerControl = 'sim' | 'resistance' | 'erg'
 
@@ -97,6 +99,7 @@ export function RouteRideView() {
           <Segmented ariaLabel="Route playback" value={plan.playbackMode} onChange={switchPlayback} options={PLAYBACK.map((o) => ({ ...o, disabled: r.finished }))} />
           <Segmented ariaLabel="Trainer control" value={control} onChange={switchTrainer} options={TRAINER} />
           {control !== 'sim' && <Nudge control={control} plan={plan} onChange={refresh} />}
+          {control === 'sim' && <GearControl compact className="rounded-xl border border-line bg-panel px-1.5 py-1" />}
         </div>
       </div>
 
@@ -221,11 +224,12 @@ function GradeTile({ r }: { r: RouteProgress }) {
   const level = useLive((f) => f.trainer.resistancePct)
   const target = useLive((f) => f.trainer.targetW)
   const connected = useLive((f) => f.trainer.connected)
+  const gear = useLive((f) => f.trainer.gear)
   let trainer: string
   if (!connected) trainer = 'No trainer connected'
   else if (r.override?.mode === 'resistance') trainer = `Trainer at level ${level ?? r.override.pct} %`
   else if (r.override?.mode === 'erg') trainer = `Trainer holding ${target ?? r.override.watts} W`
-  else trainer = mode === 'sim' && sent !== null ? `Trainer feels ${formatGrade(sent)}${raw !== null && Math.abs(raw - sent) >= 0.05 ? ' (slope scaling)' : ''}` : 'Trainer: waiting'
+  else trainer = mode === 'sim' && sent !== null ? `Trainer feels ${formatGrade(sent)}${raw !== null && Math.abs(raw - sent) >= 0.05 ? ` (${gear !== null ? `gear ${gear}` : 'slope scaling'})` : ''}` : 'Trainer: waiting'
   const g = formatGrade(r.gradePct)
   return (
     <MetricTile
@@ -356,4 +360,10 @@ function useRouteHotkeys(plan: RoutePlan | null, control: TrainerControl, refres
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [plan, control, refresh])
+  // a shift that isn't a virtual gear change nudges a level or ERG target, as ↑/↓; the route sets its own slope
+  useShift((dir) => {
+    if (!plan || control === 'sim') return
+    command({ type: 'nudge', delta: dir * NUDGE[control].small })
+    refresh()
+  })
 }

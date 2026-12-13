@@ -18,6 +18,8 @@ import { CueBanner } from './CueBanner'
 import { NowPlaying } from './NowPlaying'
 import { RecordingBar } from './RecordingBar'
 import { RescueBanner } from './RescueBanner'
+import { GearControl } from './GearControl'
+import { useShift } from './useShift'
 
 type Mode = 'erg' | 'resistance' | 'sim'
 type Level = Exclude<Mode, 'erg'>
@@ -59,6 +61,7 @@ export function WorkoutRideView() {
           <NowPlaying />
           <Segmented ariaLabel="Trainer mode" value={mode} onChange={(m) => command({ type: 'mode', mode: m })} options={MODES} />
           {level && value !== null ? <ManualLevel mode={level} value={value} ergOff={mode === 'erg'} /> : <Intensity />}
+          {level === 'sim' && <GearControl compact className="rounded-xl border border-line bg-panel px-1.5 py-1" />}
         </div>
       </div>
 
@@ -308,4 +311,9 @@ function useWorkoutHotkeys(mode: Mode, level: Level | null) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [mode, level])
+  // a shift that isn't a virtual gear change is ↑/↓: the level or slope, or the intensity
+  useShift((dir) => {
+    if (level) command({ type: 'nudge', delta: dir * NUDGE[level].small })
+    else command({ type: 'intensity', deltaPct: dir })
+  })
 }

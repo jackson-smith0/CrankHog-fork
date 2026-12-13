@@ -27,6 +27,9 @@ import { playBeep, primeBeeps } from '../audio/beeps'
 import { BeepRuntime } from './beeps'
 import { RideRunner } from './ride-runner'
 import { GroupRideRuntime } from '../group-ride/runtime'
+import { liveQuery } from 'dexie'
+import { currentProfile, DEFAULT_WEIGHT_KG } from '../db/athlete-repo'
+import { startShiftKeys } from './shifting'
 
 export type AppInfo = InvokeRes<'app.info'>
 
@@ -157,6 +160,8 @@ export function initRuntime(info: AppInfo): Runtime {
   void rides.loadRecoveries()
 
   // Trainer feel settings drive the controller.
+  let riderKg = DEFAULT_WEIGHT_KG
+  let appliedStartGear: number | null = null
   const applyTrainerPrefs = () => {
     const t = settingsStore.getState().trainer
     controller.updateSettings({
@@ -164,10 +169,25 @@ export function initRuntime(info: AppInfo): Runtime {
       spiralGuard: { ...controller.currentSettings.spiralGuard, enabled: t.spiralGuard },
       slope: { uphillPct: t.uphillPct, downhillPct: t.downhillPct, limitPct: t.gradeLimitPct },
       sim: { ...controller.currentSettings.sim, crr: t.crr, cwKgPerM: 0.5 * 1.225 * t.cda },
+      virtualGears: { enabled: t.virtualGears, startGear: t.startGear, wheelCircM: t.wheelCircMm / 1000, massKg: riderKg + t.bikeKg },
     })
+    // the rider starts in the start gear, and again whenever they change it; otherwise their gear stays
+    if (appliedStartGear !== t.startGear) {
+      controller.setGear(t.startGear)
+      appliedStartGear = t.startGear
+    }
   }
   applyTrainerPrefs()
   settingsStore.subscribe(applyTrainerPrefs)
+  // virtual gears weigh the rider as the virtual bike does
+  liveQuery(() => currentProfile()).subscribe({
+    next: (p) => {
+      riderKg = p?.weightKg ?? DEFAULT_WEIGHT_KG
+      applyTrainerPrefs()
+    },
+    error: () => undefined,
+  })
+  startShiftKeys(controller)
 
   bridge().on('ble.chooser', (state) => devicesStore.setState({ chooser: state.open ? state : null }))
 

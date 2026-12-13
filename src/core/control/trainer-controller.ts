@@ -8,10 +8,22 @@
 //   * low-cadence "spiral of death" release (ERG)
 //   * ERG release while paused, and once more when control ends (idle)
 //   * slope scaling U/D/limit (SIM; feel only, speed uses true grade)
+//   * virtual gears (SIM; the grade sent makes the trainer feel like the gear)
 //   * HR-ERG PI loop
 //   * deadbands and a minimum command interval (trainers choke on floods)
 // `TrainerController` wraps it with a bound driver and handles send results.
 import type { CommandResult, Range, TrainerCommand } from '../devices/types'
+import {
+  DEFAULT_START_GEAR,
+  DEFAULT_WHEEL_CIRC_M,
+  clampGear,
+  gearRatio,
+  gearedGrade,
+  initialGearState,
+  observeDrivetrain,
+  shiftGear,
+  type GearState,
+} from './virtual-gears'
 
 export type Desired =
   | { mode: 'idle' }
@@ -51,6 +63,8 @@ export interface ControllerSettings {
   slope: SlopeScaling
   /** Rolling resistance and wind parameters sent with SIM grade. */
   sim: { crr: number; cwKgPerM: number; windMps: number }
+  /** Virtual gears in SIM (virtual-gears.ts). Off: the grade goes out as the road has it. */
+  virtualGears: { enabled: boolean; startGear: number; wheelCircM: number; /** rider plus bike */ massKg: number }
   hrErg: { kp: number; ki: number; minW: number; maxW: number; updateS: number }
   minCommandIntervalMs: number
   ergDeadbandW: number
@@ -69,6 +83,7 @@ export const DEFAULT_CONTROLLER_SETTINGS: ControllerSettings = {
   pausedResistancePct: 5,
   slope: { uphillPct: 100, downhillPct: 50, limitPct: 20 },
   sim: { crr: 0.0033, cwKgPerM: 0.51, windMps: 0 },
+  virtualGears: { enabled: false, startGear: DEFAULT_START_GEAR, wheelCircM: DEFAULT_WHEEL_CIRC_M, massKg: 83.5 },
   hrErg: { kp: 1.5, ki: 0.05, minW: 60, maxW: 400, updateS: 5 },
   minCommandIntervalMs: 1000,
   ergDeadbandW: 2,
@@ -81,6 +96,8 @@ export interface ControllerInputs {
   cadence: number | null
   power: number | null
   hr: number | null
+  /** The trainer's (or a wheel sensor's) speed, m/s, for measuring the physical gear. */
+  speedMps?: number | null
   /** Ride is paused (user or auto-pause): release ERG. */
   paused: boolean
 }
@@ -103,6 +120,8 @@ export interface ControllerState {
   effective: TrainerCommand
   /** Set whenever something (mode change, resume) should trigger a soft start. */
   wantsSoftStart: boolean
+  /** The virtual gear and the measured physical one; kept when gears are off or the mode changes. */
+  gears: GearState
 }
 
 export function initialControllerState(): ControllerState {
@@ -117,6 +136,7 @@ export function initialControllerState(): ControllerState {
     guard: 'none',
     effective: { kind: 'idle' },
     wantsSoftStart: false,
+    gears: initialGearState(),
   }
 }
 
@@ -158,6 +178,12 @@ export function decide(
     ...prev,
     spiral: { ...prev.spiral },
     hrErg: { ...prev.hrErg },
+    gears: observeDrivetrain(prev.gears, {
+      now: input.now,
+      cadenceRpm: input.cadence,
+      speedMps: input.speedMps ?? null,
+      wheelCircM: settings.virtualGears.wheelCircM,
+    }),
   }
 
   const effective = computeEffective(s, input, ctx)
@@ -230,9 +256,24 @@ function computeEffective(s: ControllerState, input: ControllerInputs, ctx: Deci
 
   if (d.mode === 'sim') {
     s.guard = 'none'
+    const road = scaleGrade(d.gradePct, settings.slope)
+    const vg = settings.virtualGears
+    const gradePct = vg.enabled
+      ? gearedGrade({
+          roadGradePct: road,
+          gear: s.gears.gear,
+          physRatio: s.gears.physRatio,
+          fallbackRatio: gearRatio(vg.startGear),
+          speedMps: input.speedMps ?? null,
+          massKg: vg.massKg,
+          crr: settings.sim.crr,
+          cwKgPerM: settings.sim.cwKgPerM,
+          limitPct: settings.slope.limitPct,
+        })
+      : road
     return {
       kind: 'sim',
-      gradePct: round(scaleGrade(d.gradePct, settings.slope), 2),
+      gradePct: round(gradePct, 2),
       windMps: settings.sim.windMps,
       crr: settings.sim.crr,
       cwKgPerM: settings.sim.cwKgPerM,
@@ -412,6 +453,17 @@ export class TrainerController {
 
   updateSettings(patch: Partial<ControllerSettings>): void {
     this.settings = { ...this.settings, ...patch }
+  }
+
+  /** One virtual gear harder (+1) or easier (−1). Returns the gear now. */
+  shiftGear(dir: 1 | -1): number {
+    this.state = { ...this.state, gears: shiftGear(this.state.gears, dir) }
+    return this.state.gears.gear
+  }
+
+  /** Puts the rider in `gear` (1 to 24), e.g. the start gear from settings. */
+  setGear(gear: number): void {
+    this.state = { ...this.state, gears: { ...this.state.gears, gear: clampGear(gear) } }
   }
 
   /** Nudge ERG intensity by ±pct (e.g. +1 / −5). Clamped 50–200 %. */

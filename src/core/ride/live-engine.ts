@@ -105,9 +105,10 @@ export class LiveEngine {
     const cadence = hub.value('cadence', now)
     const power = hub.value('power', now)
     const hr = hub.value('hr', now)
+    const speed = hub.value('speed', now)
 
     this.applyPowerMatch(now)
-    controller.tick({ now, cadence, power, hr, paused: this.paused })
+    controller.tick({ now, cadence, power, hr, speedMps: speed, paused: this.paused })
     for (const fn of this.extraTick) fn(now)
 
     if (now - this.lastPrune > 30_000) {
@@ -118,7 +119,6 @@ export class LiveEngine {
     const snap = controller.snapshot
     const eff = snap.effective
     const desired = snap.desired
-    const speed = hub.value('speed', now)
     this.deps.onFrame({
       t: now,
       wall: clock.wallMs(now),
@@ -139,6 +139,7 @@ export class LiveEngine {
         gradePct: eff.kind === 'sim' ? eff.gradePct : null,
         rawGradePct: desired.mode === 'sim' ? desired.gradePct : null,
         resistancePct: eff.kind === 'resistance' ? eff.pct : null,
+        gear: controller.currentSettings.virtualGears.enabled ? snap.gears.gear : null,
         targetHr: desired.mode === 'hr' ? desired.targetBpm : null,
         intensityPct: controller.currentSettings.intensityPct,
         guard: snap.guard,

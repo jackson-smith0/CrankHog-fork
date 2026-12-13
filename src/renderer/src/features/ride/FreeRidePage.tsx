@@ -21,6 +21,8 @@ import { CueBanner } from './CueBanner'
 import { FtpResultCard } from './FtpResultCard'
 import { SavedRideCard } from './SavedRideCard'
 import { chooseRide } from './setup'
+import { GearControl } from './GearControl'
+import { useShift } from './useShift'
 
 type Mode = Exclude<TrainerMode, 'idle'>
 
@@ -92,6 +94,10 @@ export function FreeRidePage() {
       const next = Math.round(Math.min(st.max, Math.max(st.min, s.targets[s.mode] + delta)) * 10 ** st.decimals) / 10 ** st.decimals
       return { mode: s.mode, targets: { ...s.targets, [s.mode]: next } }
     })
+
+  // A shift that isn't a virtual gear change is a small step, as ↑/↓.
+  useShift((dir) => nudge(dir * STEP[mode].small))
+  const gearsOn = useLive((f) => f.trainer.gear !== null)
 
   // Keyboard: ↑/↓ small step, Shift for big step, M cycles mode.
   useEffect(() => {
@@ -186,10 +192,11 @@ export function FreeRidePage() {
             </Button>
           </div>
           <SentToTrainer mode={mode} />
+          <GearControl className="mt-3 justify-center" />
           <div className="mt-3 text-center text-[11px] text-ink-faint" data-snap-hide>
             ↑/↓ ±{st.small}
             {st.unit} · Shift ±{st.big}
-            {st.unit} · M switches mode
+            {st.unit} · M switches mode{gearsOn && mode === 'sim' ? ' · ] and [ shift gear' : ''}
           </div>
         </div>
       </div>
@@ -251,8 +258,10 @@ function SentToTrainer({ mode }: { mode: Mode }) {
   const target = useLive((f) => f.trainer.targetW)
   const intensity = useLive((f) => f.trainer.intensityPct)
   const powerMatch = useLive((f) => f.trainer.powerMatch)
+  const gear = useLive((f) => f.trainer.gear)
   let text = ''
-  if (mode === 'sim' && grade !== null) text = raw !== null && raw !== grade ? `Trainer feels ${grade.toFixed(1)} % (slope scaling)` : `Trainer at ${grade.toFixed(1)} %`
+  if (mode === 'sim' && grade !== null)
+    text = raw !== null && raw !== grade ? `Trainer feels ${grade.toFixed(1)} % (${gear !== null ? `gear ${gear}` : 'slope scaling'})` : `Trainer at ${grade.toFixed(1)} %`
   if (mode === 'resistance' && resistance !== null) text = `Resistance ${resistance.toFixed(0)} %`
   if ((mode === 'erg' || mode === 'hr') && target !== null) {
     const pm = powerMatch !== null && Math.abs(powerMatch - 1) >= 0.005 ? `, PowerMatch ${powerMatch > 1 ? '+' : ''}${((powerMatch - 1) * 100).toFixed(1)} %` : ''

@@ -16,6 +16,7 @@ import {
   scaleGrade,
   setDesired,
 } from './trainer-controller'
+import { gearRatio } from './virtual-gears'
 
 const settings: ControllerSettings = { ...DEFAULT_CONTROLLER_SETTINGS, ergSoftStartS: 0 }
 
@@ -307,5 +308,64 @@ describe('TrainerController (stateful wrapper)', () => {
     expect(c.adjustIntensity(+5)).toBe(105)
     expect(c.adjustIntensity(-200)).toBe(50)
     expect(c.adjustIntensity(+500)).toBe(200)
+  })
+})
+
+describe('virtual gears', () => {
+  const geared: ControllerSettings = {
+    ...settings,
+    slope: { uphillPct: 100, downhillPct: 100, limitPct: 20 },
+    virtualGears: { ...settings.virtualGears, enabled: true },
+  }
+  // the physical gear equals the start gear: 90 rpm on a 2.105 m wheel
+  const neutralSpeed = (90 / 60) * gearRatio(geared.virtualGears.startGear) * geared.virtualGears.wheelCircM
+  const riding = () => ({ cadence: 90, speedMps: neutralSpeed })
+
+  it('sends the road grade in the gear that matches the bike', () => {
+    const { sent } = run(withDesired({ mode: 'sim', gradePct: 4 }), 2, riding, geared)
+    expect(sent.at(-1)?.cmd).toMatchObject({ kind: 'sim', gradePct: 4 })
+  })
+
+  it('leaves the grade alone with gears off, whatever gear is set', () => {
+    const s = { ...withDesired({ mode: 'sim', gradePct: 4 }), gears: { gear: 24, physRatio: 2, at: 0 } }
+    const { sent } = run(s, 2, riding, settings)
+    expect(sent.at(-1)?.cmd).toMatchObject({ kind: 'sim', gradePct: 4 })
+  })
+
+  it('sends a steeper grade one gear up, and a gentler one down', () => {
+    const at = (gear: number) => {
+      const s = withDesired({ mode: 'sim', gradePct: 2 })
+      const { sent } = run({ ...s, gears: { ...s.gears, gear } }, 2, riding, geared)
+      return (sent.at(-1)?.cmd as Extract<TrainerCommand, { kind: 'sim' }>).gradePct
+    }
+    const start = geared.virtualGears.startGear
+    expect(at(start + 1)).toBeGreaterThan(2)
+    expect(at(start - 1)).toBeLessThan(2)
+  })
+
+  it('a shift goes out at the next command slot', () => {
+    let s = withDesired({ mode: 'sim', gradePct: 2 })
+    let r = run(s, 2, riding, geared)
+    s = { ...r.state, gears: { ...r.state.gears, gear: r.state.gears.gear + 1 } }
+    r = run(s, 1, riding, geared, r.end)
+    expect(r.sent).toHaveLength(1)
+    expect((r.sent[0]!.cmd as Extract<TrainerCommand, { kind: 'sim' }>).gradePct).toBeGreaterThan(2)
+  })
+
+  it('stops at the lowest and highest gear', () => {
+    const c = new TrainerController(geared)
+    c.setGear(1)
+    expect(c.shiftGear(-1)).toBe(1)
+    c.setGear(99)
+    expect(c.snapshot.gears.gear).toBe(24)
+    expect(c.shiftGear(1)).toBe(24)
+  })
+
+  it('keeps the gear through mode changes', () => {
+    const c = new TrainerController(geared)
+    c.shiftGear(1)
+    c.setDesired({ mode: 'erg', watts: 200 })
+    c.setDesired({ mode: 'sim', gradePct: 0 })
+    expect(c.snapshot.gears.gear).toBe(geared.virtualGears.startGear + 1)
   })
 })
