@@ -4,8 +4,11 @@
 // connecting goes back as far, `STRAVA_BACKFILL_DAYS`) or until Strava has the
 // ride. The iPhone app reads its own file in Documents instead (native.ts).
 // Only in a build with a cloud project, the only kind that can connect Strava
-// here. Best effort throughout: a browser that won't keep it (private mode,
-// storage full) only means that ride can't go to Strava from this browser.
+// here, except in an iPhone browser (Bluefy, to ride), which gets no download
+// and so keeps every ride's file here its 30 days, Strava or not, for Save FIT
+// file and Garmin Connect's import (web-shim.ts `files.reveal`).
+// Best effort throughout: a browser that won't keep it (private mode, storage
+// full) only means that ride's file can't be sent or saved from this browser.
 import { STRAVA_BACKFILL_DAYS } from '@core/ride/upload-policy'
 import { profileKey } from './web-profiles'
 

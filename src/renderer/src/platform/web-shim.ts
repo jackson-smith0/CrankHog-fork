@@ -10,7 +10,8 @@ import { bugIssueUrl } from '@core/support/bug-report'
 import { demoMode } from './demo'
 import * as native from './native'
 import { webCloudConfig, webCloudHandlers } from './web-cloud'
-import { stashFit } from './fit-stash'
+import { ScreenWake, appleMobileBrowser, openExternal, saveBlob } from './web-io'
+import { stashFit, stashedFit } from './fit-stash'
 import { profileKey, webProfileHandlers } from './web-profiles'
 
 // Storage keys keep the old brand so the rename doesn't wipe an iPhone's
@@ -85,7 +86,7 @@ export function createWebShim(): CrankHogBridge {
     settings = mergeSettings(settings, { cloud: { deviceId: crypto.randomUUID() } })
     ls.set(SETTINGS_KEY, JSON.stringify(settings))
   }
-  let wakeLock: { release(): Promise<void> } | null = null
+  const screenWake = new ScreenWake()
   // rides being journaled now: switching profiles waits for them
   const riding = new Set<string>()
 
@@ -109,7 +110,7 @@ export function createWebShim(): CrankHogBridge {
     'support.reportBug': async ({ title, body }) => {
       const { url, trimmed } = bugIssueUrl(title, body)
       if (native.isNative()) await native.openUrl(url)
-      else window.open(url, '_blank', 'noopener')
+      else openExternal(url)
       return { ok: true, trimmed }
     },
     // the web app updates itself through its service worker
@@ -192,29 +193,35 @@ export function createWebShim(): CrankHogBridge {
     'files.saveFit': async ({ fileName, bytes }) => {
       const name = fileName.endsWith('.fit') ? fileName : `${fileName}.fit`
       if (native.isNative()) return { path: await native.saveFile('Rides', name, bytes), fileName: name }
+      const path = `Downloads/${name}`
+      // An iPhone browser (Bluefy, to ride) may do nothing with a download, or open the file in place
+      // of the app while the ride saves: the file stays in the browser, and the ride's page saves it
+      // with the share sheet when the rider asks (Send to Garmin Connect).
+      if (appleMobileBrowser(navigator)) {
+        await stashFit(path, bytes)
+        return { path, fileName: name }
+      }
       // a download can't be read back: a copy stays in the browser for Strava (fit-stash.ts), where Strava can connect at all
-      if (webCloudConfig()) await stashFit(`Downloads/${name}`, bytes)
-      const url = URL.createObjectURL(new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = name
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-      return { path: `Downloads/${name}`, fileName: name }
+      if (webCloudConfig()) await stashFit(path, bytes)
+      await saveBlob(name, new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }))
+      return { path, fileName: name }
     },
     'files.saveAs': async ({ defaultName, bytes }) => {
       if (native.isNative()) return { path: await native.saveFile('', defaultName, bytes, true) }
-      const url = URL.createObjectURL(new Blob([bytes.slice()]))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = defaultName
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-      return { path: `Downloads/${defaultName}` }
+      const how = await saveBlob(defaultName, new Blob([bytes.slice()]), { share: appleMobileBrowser(navigator) })
+      return { path: how === 'cancelled' ? null : `Downloads/${defaultName}` }
     },
     'files.exportDir': () => ({ dir: native.isNative() ? 'On My iPhone → CrankHog → Rides' : 'Downloads' }),
     'files.chooseExportDir': () => ({ dir: null }),
-    'files.reveal': () => ({ ok: false }),
+    // "Show FIT file": the phone's share sheet for its own copy; in a browser, the copy kept when the ride saved
+    'files.reveal': async ({ path }) => {
+      if (native.isNative()) return { ok: await native.shareFile(path) }
+      const bytes = await stashedFit(path)
+      if (!bytes) return { ok: false }
+      const name = path.split('/').pop() || 'ride.fit'
+      await saveBlob(name, new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }), { share: appleMobileBrowser(navigator) })
+      return { ok: true }
+    },
     // ride moments need the Mac app's window capture
     'ride.capture': () => ({ image: null, width: 0, height: 0 }),
     'files.saveImage': ({ fileName }) => ({ path: '', fileName }),
@@ -230,12 +237,7 @@ export function createWebShim(): CrankHogBridge {
         await native.saveFile('Workouts', fileName, new TextEncoder().encode(text), true)
         return { paths: [], error: null }
       }
-      const url = URL.createObjectURL(new Blob([text], { type: 'application/xml' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = fileName
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await saveBlob(fileName, new Blob([text], { type: 'application/xml' }), { share: appleMobileBrowser(navigator) })
       return { paths: [], error: null }
     },
     'files.openUrl': async ({ url }) => {
@@ -248,7 +250,8 @@ export function createWebShim(): CrankHogBridge {
         await native.openUrl(url)
         return { ok: true }
       }
-      window.open(url, '_blank', 'noopener')
+      // a new tab, or this one where the browser won't open one (Strava's sign-in comes back either way)
+      openExternal(url)
       return { ok: true }
     },
     // Strava goes through the rider's CrankHog account (web-strava.ts, in webCloudHandlers below); the rest
@@ -311,16 +314,8 @@ export function createWebShim(): CrankHogBridge {
         await native.keepAwake(on).catch(() => undefined)
         return { ok: true }
       }
-      try {
-        if (on && !wakeLock) wakeLock = await (navigator as unknown as { wakeLock: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock.request('screen')
-        if (!on && wakeLock) {
-          await wakeLock.release()
-          wakeLock = null
-        }
-        return { ok: true }
-      } catch {
-        return { ok: false }
-      }
+      // iOS lets go of it whenever the page is hidden; ScreenWake asks again as it comes back
+      return { ok: await screenWake.set(on) }
     },
   }
 
