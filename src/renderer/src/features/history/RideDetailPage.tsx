@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import type uPlot from 'uplot'
-import { ArrowLeft, FolderOpen, Trash2 } from 'lucide-react'
+import { ArrowLeft, ExternalLink, FolderOpen, Trash2 } from 'lucide-react'
 import { normalizeRide } from '@core/ride/normalize'
 import type { HrZones } from '@core/metrics/hr-zones5'
 import { hrZonesSubtitle, rideHrZones } from '@core/ride/hr-zones'
@@ -28,6 +28,7 @@ import { DebriefCard } from '../ai/DebriefCard'
 import { RideLevelsCard } from '../progression/RideLevels'
 import { StravaSendButton, StravaSendNote } from './StravaSend'
 import { useStravaSend } from './use-upload'
+import { GARMIN_IMPORT_URL } from '@core/support/garmin-import'
 
 const SYNC_KEY = 'ride-detail'
 
@@ -64,6 +65,12 @@ export function RideDetailPage() {
               </Button>
             )}
             <StravaSendButton control={strava} />
+            {/* Garmin takes no uploads from apps: the rider imports the FIT file on Garmin Connect's page */}
+            {ride.fit?.path && !ride.simulated && !ride.imported && (
+              <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: GARMIN_IMPORT_URL })}>
+                <ExternalLink className="size-3.5" /> Garmin Connect import
+              </Button>
+            )}
             <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
               <Trash2 className="size-3.5" />
             </Button>
