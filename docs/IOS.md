@@ -4,14 +4,15 @@ CrankHog on the App Store is the phone web app inside a native iOS shell
 ([Capacitor](https://capacitorjs.com), MIT). It's the same code as the Mac
 app's renderer, with one big difference from the web app: **it has native
 Bluetooth** (CoreBluetooth, through `@capacitor-community/bluetooth-le`), so
-an iPhone can drive a KICKR and read a heart-rate strap. No iPhone browser can.
+an iPhone can drive a KICKR and read a heart-rate strap. Safari and the other iPhone browsers can't; [Bluefy](https://apps.apple.com/app/id1492822055), a browser that adds Web Bluetooth to WebKit, can run the web app with the trainer (see "The web app in Bluefy" below).
 
 | | Mac app | iPhone app | Web app (Pages) |
 |---|---|---|---|
-| Trainer and sensors | Web Bluetooth | **CoreBluetooth** | Chrome or Edge on a computer, Chrome on Android (no Safari, Firefox or iPhone browser) |
+| Trainer and sensors | Web Bluetooth | **CoreBluetooth** | Chrome or Edge on a computer, Chrome on Android, Bluefy on an iPhone or iPad (no Safari, Firefox or other iPhone browser) |
 | Rides, workouts, journeys, history | yes | yes | yes |
-| FIT files | `~/Documents/CrankHog/Rides` | Files → On My iPhone → CrankHog → Rides | downloads |
-| Strava, intervals.icu, Google Calendar, AI | yes | not yet (keys need a safe store) | no |
+| FIT files | `~/Documents/CrankHog/Rides` | Files → On My iPhone → CrankHog → Rides | downloads; in an iPhone browser, kept in the browser for 30 days and saved from the ride (Save FIT file) |
+| Strava, Garmin Connect | yes | through the rider's CrankHog account | through the rider's CrankHog account |
+| intervals.icu, Google Calendar, AI | yes | not yet (keys need a safe store) | no |
 | Sync with your account (Settings → Account) | everything, keys and files included | rides, plans, settings; its own FIT files go up | rides, plans, settings |
 | Ride moments (pictures) | yes | no (no window capture) | no |
 | The Donald and Bibi | yes | hidden for now | yes |
@@ -26,6 +27,17 @@ an iPhone can drive a KICKR and read a heart-rate strap. No iPhone browser can.
 - `src/renderer/src/platform/web-shim.ts`: the browser bridge. In the iPhone app it saves files and opens links natively.
 - `ios/`: the Xcode project, using Swift Package Manager (no CocoaPods). `ios/App/App/public` is the copied web build and is git-ignored.
 - `scripts/make-icon.mjs` also writes the iOS icon (full bleed, no alpha). `scripts/ios-version.mjs` keeps the version in step with `package.json`.
+
+## The web app in Bluefy
+
+Bluefy adds `navigator.bluetooth` on top of CoreBluetooth, so the web app takes its usual Web Bluetooth path there; nothing keys on the browser's name. What such a browser may leave out has a fallback, each checked for:
+
+- `src/renderer/src/ble/web-bluetooth.ts`: availability from `requestDevice` alone; `writeValue` where the response-specific writes are missing; services and characteristics asked for one by one (`KNOWN_CHARACTERISTICS` in `src/core/ble/uuids.ts`) where the no-argument lists are missing or fail; the chooser asked again by service alone if it rejects the name-prefix filter. `describeWebBluetooth()` puts what the browser has, and the fallbacks it needed, in bug reports.
+- `src/renderer/src/platform/web-io.ts`: links open in this tab where the browser won't open a new one; saves use the share sheet; the wake lock is asked for again each time the page comes back.
+- A ride's FIT file isn't downloaded in an iPhone browser (it may do nothing there, or replace the app mid-save). It stays in the browser's FIT stash (`fit-stash.ts`) for 30 days, and **Save FIT file** on the ride saves it.
+- The Devices page sends riders in other iPhone browsers to Bluefy (`NoBluetoothNotice`, `src/core/support/bluefy.ts`).
+
+None of this can be checked here without an iPhone, a trainer and Bluefy: before a release that touches it, pair a trainer and a strap in Bluefy and ride a few minutes of ERG.
 
 ## One-time setup (Ray)
 
