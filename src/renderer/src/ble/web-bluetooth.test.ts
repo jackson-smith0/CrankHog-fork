@@ -17,8 +17,12 @@ interface FakeOpts {
   oldWrites?: boolean
   /** The device's services and their characteristics, in place of the default trainer's. */
   tables?: Record<string, string[]>
+  /** Leave out only getCharacteristics: the services list, the characteristics don't. */
+  noCharLists?: boolean
   /** Each service lookup takes this long. */
   delayMs?: number
+  /** Each characteristic lookup takes this long. */
+  charDelayMs?: number
   /** Service lookups and characteristic reads, as they start and end. */
   log?: string[]
 }
@@ -69,11 +73,14 @@ function fakeDevice(opts: FakeOpts = {}) {
     const s: Record<string, unknown> = {
       uuid,
       getCharacteristic: vi.fn(async (c: string) => {
+        opts.log?.push(`char start ${short(c)} at ${Date.now()}`)
+        if (opts.charDelayMs) await new Promise((r) => setTimeout(r, opts.charDelayMs))
+        opts.log?.push(`char end ${short(c)}`)
         if (!tables[uuid]!.includes(c)) throw notFound()
         return makeChar(c)
       }),
     }
-    if (!opts.noLists)
+    if (!opts.noLists && !opts.noCharLists)
       s.getCharacteristics = vi.fn(async () => {
         if (opts.listsThrow) throw opts.listsThrow
         return tables[uuid]!.map(makeChar)
@@ -279,7 +286,7 @@ describe('WebGattSession', () => {
     expect(getChar).toHaveBeenCalledTimes(charCalls)
   })
 
-  it('a slow probe stops asking before the queue gives up on it, so it never overlaps the next operation', async () => {
+  it('a slow probe starts no lookup past its deadline, so the next operation waits for the last one', async () => {
     const log: string[] = []
     // every lookup takes 4 s: the whole list would take far longer than the queue waits
     const { session } = await sessionFor({ noLists: true, tables: KICKR, delayMs: 4000, log }, trainerReq)
@@ -301,6 +308,44 @@ describe('WebGattSession', () => {
     const lastEnd = log.map((l) => l.startsWith('end')).lastIndexOf(true)
     expect(log.indexOf(`read ${CHAR.fitnessMachineFeature.slice(4, 8)}`)).toBeGreaterThan(lastEnd)
     expect(log.at(-1)).toBe('read done')
+  })
+
+  it('times a characteristics probe from the call, its service lookup included', async () => {
+    const log: string[] = []
+    // services list, characteristics don't; the service lookup takes 6 s and each characteristic 4 s
+    const { session } = await sessionFor({ noCharLists: true, tables: KICKR, delayMs: 6000, charDelayMs: 4000, log }, trainerReq)
+    vi.useFakeTimers()
+    const t0 = Date.now()
+    const queued = queuedSession(session, new GattQueue())
+    const chars = queued.characteristics(FTMS).catch((e: unknown) => e)
+    const read = queued.read(FTMS, CHAR.fitnessMachineFeature).then(() => log.push('read done'))
+    await vi.advanceTimersByTimeAsync(2 * HANDSHAKE_TIMEOUT_MS)
+    expect(await chars).toMatchObject({ code: 'timeout', message: expect.stringContaining('Probing') })
+    await read
+    // no characteristic lookup starts once PROBE_DEADLINE_MS from the call is up, nor at the queue's timeout
+    const times = log.filter((l) => l.startsWith('char start')).map((l) => Number(l.split(' at ')[1]) - t0)
+    expect(times.length).toBeGreaterThan(0)
+    expect(Math.max(...times)).toBeLessThan(PROBE_DEADLINE_MS)
+    // the read starts only after the last lookup ended
+    const lastEnd = log.map((l) => l.startsWith('char end')).lastIndexOf(true)
+    expect(log.indexOf(`read ${CHAR.fitnessMachineFeature.slice(4, 8)}`)).toBeGreaterThan(lastEnd)
+  })
+
+  it('two calls at once share one probe', async () => {
+    const { session, server } = await sessionFor({ noLists: true })
+    const [a, b] = await Promise.all([session.services(), session.services()])
+    expect(a).toEqual([FTMS, SERVICE.deviceInformation])
+    expect(b).toEqual(a)
+    expect(server.getPrimaryService).toHaveBeenCalledTimes(req.filterServices.length + req.optionalServices.length)
+  })
+
+  it('a failed characteristics probe is forgotten, and the next call asks again', async () => {
+    const { session, server } = await sessionFor({ noLists: true })
+    await session.services()
+    const svc = await ((server.getPrimaryService as Mock).mock.results[0]!.value as Promise<{ getCharacteristic: Mock }>)
+    svc.getCharacteristic.mockImplementationOnce(async () => Promise.reject(gattFailed()))
+    await expect(session.characteristics(FTMS)).rejects.toMatchObject({ code: 'gatt' })
+    expect(await session.characteristics(FTMS)).toEqual([CHAR.fitnessMachineFeature, CHAR.indoorBikeData, CHAR.fitnessMachineControlPoint])
   })
 
   it('writes with and without a response where the browser has both', async () => {

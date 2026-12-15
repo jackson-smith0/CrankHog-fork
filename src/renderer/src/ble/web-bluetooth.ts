@@ -173,10 +173,12 @@ const isDisconnect = (e: unknown, server: BluetoothRemoteGATTServer) =>
 const isAbsent = (e: unknown) => errorName(e) === 'NotFoundError' || errorName(e) === 'SecurityError'
 
 /**
- * How long a probe may keep asking. It runs inside one queued operation that
- * times out at HANDSHAKE_TIMEOUT_MS; past that the queue starts the next
- * operation, so the probe stops asking well before, leaving room for the
- * lookup already in flight, and never overlaps it.
+ * How long a probe may keep asking, timed from when services() or
+ * characteristics() is called. It runs inside one queued operation that times
+ * out at HANDSHAKE_TIMEOUT_MS, after which the queue starts the next one, so
+ * the probe starts no new lookup past this, leaving 5 s for the one in flight.
+ * That lookup can still outlive the queue's timeout, as any timed-out
+ * operation can: GattQueue doesn't wait for one to settle.
  */
 export const PROBE_DEADLINE_MS = HANDSHAKE_TIMEOUT_MS - 5_000
 
@@ -194,6 +196,7 @@ export class WebGattSession implements GattSession {
   ) {}
 
   async services(): Promise<Uuid[]> {
+    const deadline = Date.now() + PROBE_DEADLINE_MS
     // Probe only when the browser has no list call. A list call that fails
     // (a transient GATT error, a dropped link) fails here, as it always has.
     if (typeof this.server.getPrimaryServices === 'function') {
@@ -206,13 +209,21 @@ export class WebGattSession implements GattSession {
     }
     if (this.probe.length === 0) throw new BleError('This browser cannot list a device’s services', 'gatt')
     usedFallback('probe-services')
-    this.probedServices ??= this.forgetOnFailure(this.probeEach(this.probe, (uuid) => this.service(uuid)), () => {
-      this.probedServices = null
-    })
-    return [...(await this.probedServices)]
+    let probed = this.probedServices
+    if (!probed) {
+      const p = this.probeEach(this.probe, (uuid) => this.service(uuid), deadline)
+      // a failed probe isn't kept, so the next call asks again; never clearing a later probe than this one
+      p.catch(() => {
+        if (this.probedServices === p) this.probedServices = null
+      })
+      this.probedServices = probed = p
+    }
+    return [...(await probed)]
   }
 
   async characteristics(service: Uuid): Promise<Uuid[]> {
+    // from now: on a browser that lists services but not characteristics, the service lookup below is a GATT call too
+    const deadline = Date.now() + PROBE_DEADLINE_MS
     const svc = await this.service(service).catch((e: unknown) => {
       throw this.fail(e)
     })
@@ -230,8 +241,11 @@ export class WebGattSession implements GattSession {
     usedFallback('probe-characteristics')
     let probed = this.probedChars.get(key)
     if (!probed) {
-      probed = this.forgetOnFailure(this.probeEach(known, (uuid) => this.char(service, uuid)), () => this.probedChars.delete(key))
-      this.probedChars.set(key, probed)
+      const p = this.probeEach(known, (uuid) => this.char(service, uuid), deadline)
+      p.catch(() => {
+        if (this.probedChars.get(key) === p) this.probedChars.delete(key)
+      })
+      this.probedChars.set(key, (probed = p))
     }
     return [...(await probed)]
   }
@@ -239,10 +253,9 @@ export class WebGattSession implements GattSession {
   /**
    * Asks for each uuid in turn, one GATT operation at a time, and returns
    * those the device has. Stops with a disconnect as soon as the link drops,
-   * and with a timeout once PROBE_DEADLINE_MS is up.
+   * and with a timeout at `deadline` (PROBE_DEADLINE_MS from the call).
    */
-  private async probeEach(uuids: readonly Uuid[], lookUp: (uuid: Uuid) => Promise<unknown>): Promise<Uuid[]> {
-    const deadline = Date.now() + PROBE_DEADLINE_MS
+  private async probeEach(uuids: readonly Uuid[], lookUp: (uuid: Uuid) => Promise<unknown>, deadline: number): Promise<Uuid[]> {
     const found: Uuid[] = []
     for (const uuid of uuids) {
       if (!this.server.connected) throw new BleError('The device disconnected', 'disconnected')
@@ -255,12 +268,6 @@ export class WebGattSession implements GattSession {
       }
     }
     return found
-  }
-
-  /** A failed probe isn't kept, so the next call asks again. */
-  private forgetOnFailure<T>(p: Promise<T>, forget: () => void): Promise<T> {
-    p.catch(forget)
-    return p
   }
 
   /** Maps a browser error, calling it a disconnect whenever the link is gone. */
