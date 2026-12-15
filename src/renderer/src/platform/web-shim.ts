@@ -14,6 +14,7 @@ import { webCloudConfig, webCloudHandlers } from './web-cloud'
 import { ScreenWake, appleMobileBrowser, openExternal, saveBlob } from './web-io'
 import { stashFit, stashedFit } from './fit-stash'
 import { profileKey, webProfileHandlers } from './web-profiles'
+import { pushToast } from '../stores/ride'
 
 // Storage keys keep the old brand so the rename doesn't wipe an iPhone's
 // settings or lose a ride that was recording when the app updated. Each is the
@@ -89,8 +90,10 @@ export function createWebShim(): CrankHogBridge {
     ls.set(SETTINGS_KEY, JSON.stringify(settings))
   }
   const screenWake = new ScreenWake()
-  // rides being journaled now: switching profiles waits for them
+  // rides being journaled now: switching profiles waits for them, and no link takes the page away from them
   const riding = new Set<string>()
+  /** A new tab, or this one where the browser won't open one, but never this one mid-ride: false then. */
+  const openLink = (url: string) => openExternal(url, { stay: riding.size > 0 }) !== 'blocked'
 
   const handlers: Handlers = {
     'app.ping': ({ msg }) => ({ pong: msg, version: `${__CRANKHOG_VERSION__}-${native.isNative() ? 'ios' : 'web'}`, platform: 'web' }),
@@ -112,7 +115,7 @@ export function createWebShim(): CrankHogBridge {
     'support.reportBug': async ({ title, body }) => {
       const { url, trimmed } = bugIssueUrl(title, body)
       if (native.isNative()) await native.openUrl(url)
-      else openExternal(url)
+      else if (!openLink(url)) return { ok: false, trimmed }
       return { ok: true, trimmed }
     },
     // the web app updates itself through its service worker, the iPhone app through the App Store
@@ -199,13 +202,16 @@ export function createWebShim(): CrankHogBridge {
       // An iPhone browser (Bluefy, to ride) may do nothing with a download, or open the file in place
       // of the app while the ride saves: the file stays in the browser, and the ride's page saves it
       // with the share sheet when the rider asks (Send to Garmin Connect).
+      const blob = () => new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' })
       if (appleMobileBrowser(navigator)) {
-        await stashFit(path, bytes)
+        if (await stashFit(path, bytes)) return { path, fileName: name }
+        // the browser wouldn't keep it (private mode, storage full): hand it over now rather than lose it
+        await saveBlob(name, blob(), { share: true })
         return { path, fileName: name }
       }
       // a download can't be read back: a copy stays in the browser for Strava (fit-stash.ts), where Strava can connect at all
       if (webCloudConfig()) await stashFit(path, bytes)
-      await saveBlob(name, new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }))
+      await saveBlob(name, blob())
       return { path, fileName: name }
     },
     'files.saveAs': async ({ defaultName, bytes }) => {
@@ -215,11 +221,18 @@ export function createWebShim(): CrankHogBridge {
     },
     'files.exportDir': () => ({ dir: native.isNative() ? 'On My iPhone → CrankHog → Rides' : 'Downloads' }),
     'files.chooseExportDir': () => ({ dir: null }),
-    // "Show FIT file": the phone's share sheet for its own copy; in a browser, the copy kept when the ride saved
+    // "FIT file": the phone's share sheet for its own copy; in a browser, the copy kept when the ride saved
     'files.reveal': async ({ path }) => {
       if (native.isNative()) return { ok: await native.shareFile(path) }
       const bytes = await stashedFit(path)
-      if (!bytes) return { ok: false }
+      if (!bytes) {
+        pushToast(
+          appleMobileBrowser(navigator)
+            ? { tone: 'info', title: 'This ride’s FIT file is gone', body: 'This browser keeps a ride’s file for 30 days.' }
+            : { tone: 'info', title: 'No copy of this FIT file here', body: 'It downloaded when the ride saved: look in your Downloads folder.' },
+        )
+        return { ok: false }
+      }
       const name = path.split('/').pop() || 'ride.fit'
       await saveBlob(name, new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }), { share: appleMobileBrowser(navigator) })
       return { ok: true }
@@ -253,8 +266,9 @@ export function createWebShim(): CrankHogBridge {
         return { ok: true }
       }
       // a new tab, or this one where the browser won't open one (Strava's sign-in comes back either way)
-      openExternal(url)
-      return { ok: true }
+      if (openLink(url)) return { ok: true }
+      pushToast({ tone: 'info', title: 'Link not opened', body: 'Leaving this page would end the ride. Open it after you finish.' })
+      return { ok: false }
     },
     // Strava goes through the rider's CrankHog account (web-strava.ts, in webCloudHandlers below); the rest
     // need the main process (secrets, loopback OAuth): unavailable in the browser build.

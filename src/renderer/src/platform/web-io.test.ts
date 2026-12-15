@@ -60,7 +60,7 @@ describe('openExternal', () => {
   it('opens a tab, without handing it this page', () => {
     const tab = { opener: {} }
     const win = { open: vi.fn(() => tab), location: { href: 'app' } }
-    expect(openExternal('https://www.strava.com/oauth/authorize', win as unknown as Window)).toBe('tab')
+    expect(openExternal('https://www.strava.com/oauth/authorize', { win: win as unknown as Window })).toBe('tab')
     expect(win.open).toHaveBeenCalledWith('https://www.strava.com/oauth/authorize', '_blank')
     expect(tab.opener).toBeNull()
     expect(win.location.href).toBe('app')
@@ -68,8 +68,18 @@ describe('openExternal', () => {
 
   it('goes there in this tab when the browser won’t open one', () => {
     const win = { open: vi.fn(() => null), location: { href: 'app' } }
-    expect(openExternal('https://www.strava.com/oauth/authorize', win as unknown as Window)).toBe('here')
+    expect(openExternal('https://www.strava.com/oauth/authorize', { win: win as unknown as Window })).toBe('here')
     expect(win.location.href).toBe('https://www.strava.com/oauth/authorize')
+  })
+
+  it('never leaves the page mid-ride: no tab means nothing opens', () => {
+    const blocked = { open: vi.fn(() => null), location: { href: 'app' } }
+    expect(openExternal('https://connect.garmin.com/modern/import-data', { stay: true, win: blocked as unknown as Window })).toBe('blocked')
+    expect(blocked.location.href).toBe('app')
+    // a tab still opens
+    const tab = { opener: {} }
+    const opens = { open: vi.fn(() => tab), location: { href: 'app' } }
+    expect(openExternal('https://connect.garmin.com/modern/import-data', { stay: true, win: opens as unknown as Window })).toBe('tab')
   })
 })
 
@@ -114,6 +124,16 @@ describe('ScreenWake', () => {
     sentinels[0]!.drop()
     visible()
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+  })
+
+  it('asks once when called again while a request is in flight', async () => {
+    const { wake, request } = setup()
+    const [a, b] = await Promise.all([wake.set(true), wake.set(true)])
+    expect([a, b]).toEqual([true, true])
+    expect(request).toHaveBeenCalledTimes(1)
+    // and once it's held, not again
+    expect(await wake.set(true)).toBe(true)
+    expect(request).toHaveBeenCalledTimes(1)
   })
 
   it('lets go when the ride ends, and doesn’t ask again after', async () => {

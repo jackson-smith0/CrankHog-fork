@@ -53,10 +53,16 @@ function done(req: IDBRequest | IDBTransaction): Promise<void> {
   })
 }
 
-/** Keeps a ride's file under the path `files.saveFit` gave it, and lets go of any past 30 days. */
-export async function stashFit(path: string, bytes: Uint8Array, now = Date.now()): Promise<void> {
+/** How long a ride's file is kept here. */
+export const FIT_STASH_KEEP_MS = KEEP_MS
+
+/**
+ * Keeps a ride's file under the path `files.saveFit` gave it, and lets go of
+ * any past 30 days. False when the browser wouldn't keep it.
+ */
+export async function stashFit(path: string, bytes: Uint8Array, now = Date.now()): Promise<boolean> {
   const db = await open()
-  if (!db) return
+  if (!db) return false
   try {
     const tx = db.transaction(STORE, 'readwrite')
     const store = tx.objectStore(STORE)
@@ -66,8 +72,10 @@ export async function stashFit(path: string, bytes: Uint8Array, now = Date.now()
       for (const key of old.result) store.delete(key)
     }
     await done(tx)
+    return true
   } catch {
-    // storage full or refused: this ride just can't go to Strava from this browser
+    // storage full or refused: this ride just can't go to Strava, or be saved again, from this browser
+    return false
   }
 }
 

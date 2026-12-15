@@ -55,9 +55,12 @@ export async function saveBlob(name: string, blob: Blob, opts: { share?: boolean
 /**
  * Opens a link in a new tab, or in this one where the browser won't open a
  * tab (a blocked pop-up gives no window). Pages that come back to the app,
- * such as Strava's sign-in, finish either way.
+ * such as Strava's sign-in, finish either way. With `stay` (a ride is
+ * recording: leaving the page would end it) it never goes away from this
+ * page, and says 'blocked' when no tab opened.
  */
-export function openExternal(url: string, win: Pick<Window, 'open' | 'location'> = window): 'tab' | 'here' {
+export function openExternal(url: string, opts: { stay?: boolean; win?: Pick<Window, 'open' | 'location'> } = {}): 'tab' | 'here' | 'blocked' {
+  const win = opts.win ?? window
   // not 'noopener' as a feature: with it, open() returns null even when the tab opened
   const tab = win.open(url, '_blank')
   if (tab) {
@@ -68,6 +71,7 @@ export function openExternal(url: string, win: Pick<Window, 'open' | 'location'>
     }
     return 'tab'
   }
+  if (opts.stay) return 'blocked'
   win.location.href = url
   return 'here'
 }
@@ -82,6 +86,8 @@ type WakeLockLike = { request(type: 'screen'): Promise<WakeLockSentinelLike> }
  */
 export class ScreenWake {
   private sentinel: WakeLockSentinelLike | null = null
+  /** The request in flight, so two calls never ask twice. */
+  private asking: Promise<boolean> | null = null
   private wanted = false
   private listening = false
 
@@ -114,8 +120,15 @@ export class ScreenWake {
     return this.acquire()
   }
 
-  private async acquire(): Promise<boolean> {
-    if (this.sentinel) return true
+  private acquire(): Promise<boolean> {
+    if (this.sentinel) return Promise.resolve(true)
+    this.asking ??= this.request().finally(() => {
+      this.asking = null
+    })
+    return this.asking
+  }
+
+  private async request(): Promise<boolean> {
     try {
       const s = await (this.nav as unknown as { wakeLock: WakeLockLike }).wakeLock.request('screen')
       // turned off while asking: let it go at once
