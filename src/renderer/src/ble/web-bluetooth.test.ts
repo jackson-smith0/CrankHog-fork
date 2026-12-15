@@ -99,26 +99,13 @@ async function sessionFor(opts: FakeOpts = {}) {
 
 beforeEach(() => resetWebBluetoothFallbacks())
 
-describe('WebBluetoothTransport availability', () => {
-  it('is unavailable without navigator.bluetooth', async () => {
-    expect(await new WebBluetoothTransport(bridge, navWith(undefined)).isAvailable()).toBe(false)
+describe('describeWebBluetooth', () => {
+  it('says none without navigator.bluetooth', () => {
     expect(describeWebBluetooth(navWith(undefined))).toBe('none')
   })
 
-  it('asks getAvailability where there is one', async () => {
-    const nav = navWith({ requestDevice: vi.fn(), getAvailability: vi.fn(async () => false) })
-    expect(await new WebBluetoothTransport(bridge, nav).isAvailable()).toBe(false)
-  })
-
-  it('counts requestDevice alone as available, and says so in the report', async () => {
-    const nav = navWith({ requestDevice: vi.fn() })
-    expect(await new WebBluetoothTransport(bridge, nav).isAvailable()).toBe(true)
-    expect(describeWebBluetooth(nav)).toBe('requestDevice; no getAvailability, getDevices; fallbacks: availability')
-  })
-
-  it('lets the chooser answer when getAvailability throws', async () => {
-    const nav = navWith({ requestDevice: vi.fn(), getAvailability: vi.fn(async () => Promise.reject(new Error('nope'))) })
-    expect(await new WebBluetoothTransport(bridge, nav).isAvailable()).toBe(true)
+  it('names what this browser leaves out', () => {
+    expect(describeWebBluetooth(navWith({ requestDevice: vi.fn() }))).toBe('requestDevice; no getAvailability, getDevices')
   })
 })
 

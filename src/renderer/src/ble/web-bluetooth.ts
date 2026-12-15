@@ -58,22 +58,6 @@ export class WebBluetoothTransport implements BleTransport {
     private readonly nav: Navigator = navigator,
   ) {}
 
-  async isAvailable(): Promise<boolean> {
-    const bt = bluetoothOf(this.nav)
-    if (!bt || typeof bt.requestDevice !== 'function') return false
-    if (typeof bt.getAvailability !== 'function') {
-      usedFallback('availability')
-      return true
-    }
-    try {
-      return await bt.getAvailability()
-    } catch {
-      // a browser that has requestDevice but can't say: let the chooser answer
-      usedFallback('availability')
-      return true
-    }
-  }
-
   async acquire(req: AcquireRequest): Promise<BlePeripheral> {
     const bt = bluetoothOf(this.nav)
     if (!bt || typeof bt.requestDevice !== 'function') throw new BleError('Web Bluetooth is not available', 'unavailable')
