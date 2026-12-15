@@ -257,7 +257,7 @@ export class WebGattSession implements GattSession {
     return found
   }
 
-  /** A failed probe isn't kept, so the next call (a reconnect's) asks again. */
+  /** A failed probe isn't kept, so the next call asks again. */
   private forgetOnFailure<T>(p: Promise<T>, forget: () => void): Promise<T> {
     p.catch(forget)
     return p
