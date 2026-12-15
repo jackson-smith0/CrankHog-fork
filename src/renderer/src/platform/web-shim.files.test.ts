@@ -57,17 +57,31 @@ describe('FIT files in an iPhone browser', () => {
     expect(clicks).toHaveBeenCalledTimes(1)
   })
 
-  it('hands the file over at once when the browser won’t keep it', async () => {
-    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
-      throw new DOMException('full', 'QuotaExceededError')
-    })
-    const saved = await createWebShim().invoke('files.saveFit', { fileName: 'refused', bytes: new Uint8Array([1]) })
-    expect(saved.path).toBe('Downloads/refused.fit')
-    expect(clicks).toHaveBeenCalledTimes(1)
+  it('never downloads mid-save when the browser won’t keep the file: the FIT file button hands over the copy held in memory', async () => {
+    const share = vi.fn(async () => undefined)
+    Object.assign(navigator, { share, canShare: () => true })
+    try {
+      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError')
+      })
+      const shim = createWebShim()
+      const saved = await shim.invoke('files.saveFit', { fileName: 'refused', bytes: new Uint8Array([7]) })
+      expect(saved.path).toBe('Downloads/refused.fit')
+      // the ride isn't written yet and nobody tapped: no share sheet, no download
+      expect(share).not.toHaveBeenCalled()
+      expect(clicks).not.toHaveBeenCalled()
+      // the rider taps FIT file on the saved ride
+      expect(await shim.invoke('files.reveal', { path: saved.path })).toEqual({ ok: true })
+      expect(share).toHaveBeenCalledTimes(1)
+      expect(clicks).not.toHaveBeenCalled()
+    } finally {
+      Reflect.deleteProperty(navigator, 'share')
+      Reflect.deleteProperty(navigator, 'canShare')
+    }
   })
 
   it('says why when the file is gone', async () => {
     expect(await createWebShim().invoke('files.reveal', { path: 'Downloads/never-kept.fit' })).toEqual({ ok: false })
-    expect(toasts()).toEqual(['This ride’s FIT file is gone'])
+    expect(toasts()).toEqual(['This ride’s FIT file isn’t here'])
   })
 })

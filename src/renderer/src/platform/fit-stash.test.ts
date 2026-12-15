@@ -26,11 +26,15 @@ describe('the browser’s copies of ride files', () => {
     expect(await hasStashedFit('Downloads/new.fit')).toBe(true)
   })
 
-  it('says so when the browser won’t keep a file', async () => {
+  it('says so when the browser won’t keep a file, and holds it in memory for this visit', async () => {
     vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
     })
     expect(await stashFit('Downloads/full.fit', new Uint8Array([1]))).toBe(false)
+    vi.restoreAllMocks()
+    expect(await stashedFit('Downloads/full.fit')).toEqual(new Uint8Array([1]))
+    expect(await hasStashedFit('Downloads/full.fit')).toBe(true)
+    await dropStashedFit('Downloads/full.fit')
     expect(await hasStashedFit('Downloads/full.fit')).toBe(false)
   })
 })

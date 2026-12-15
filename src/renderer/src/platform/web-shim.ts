@@ -202,16 +202,15 @@ export function createWebShim(): CrankHogBridge {
       // An iPhone browser (Bluefy, to ride) may do nothing with a download, or open the file in place
       // of the app while the ride saves: the file stays in the browser, and the ride's page saves it
       // with the share sheet when the rider asks (Send to Garmin Connect).
-      const blob = () => new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' })
       if (appleMobileBrowser(navigator)) {
-        if (await stashFit(path, bytes)) return { path, fileName: name }
-        // the browser wouldn't keep it (private mode, storage full): hand it over now rather than lose it
-        await saveBlob(name, blob(), { share: true })
+        // Never a share or download here: this runs before the ride is written, with no tap behind it. A browser that
+        // won't keep the file holds it in memory for this visit (fit-stash.ts), for the saved ride's FIT file button.
+        await stashFit(path, bytes)
         return { path, fileName: name }
       }
       // a download can't be read back: a copy stays in the browser for Strava (fit-stash.ts), where Strava can connect at all
       if (webCloudConfig()) await stashFit(path, bytes)
-      await saveBlob(name, blob())
+      await saveBlob(name, new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }))
       return { path, fileName: name }
     },
     'files.saveAs': async ({ defaultName, bytes }) => {
@@ -228,7 +227,7 @@ export function createWebShim(): CrankHogBridge {
       if (!bytes) {
         pushToast(
           appleMobileBrowser(navigator)
-            ? { tone: 'info', title: 'This ride’s FIT file is gone', body: 'This browser keeps a ride’s file for 30 days.' }
+            ? { tone: 'info', title: 'This ride’s FIT file isn’t here', body: 'This browser couldn’t keep it, or it’s past the 30 days it keeps one.' }
             : { tone: 'info', title: 'No copy of this FIT file here', body: 'It downloaded when the ride saved: look in your Downloads folder.' },
         )
         return { ok: false }
