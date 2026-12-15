@@ -2,16 +2,19 @@
 // (phones, via the browser) and `npm run dev:web`. Devices are real, over Web
 // Bluetooth where the browser has it (Chrome on Android and desktop), or the
 // simulator: always in dev, and with ?sim=1 in the built app. Services that
-// need the main process (Strava, AI keys, the file system) have in-browser
-// stand-ins.
+// need the main process (the file system, intervals.icu's key) have in-browser
+// stand-ins; Strava and AI go through the rider's CrankHog account instead
+// (web-cloud.ts).
 import type { EventChannel, EventMap, CrankHogBridge, GroupRideState, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { AppSettingsPatchSchema, AppSettingsSchema, DEFAULT_SETTINGS, mergeSettings, migrateStoredSettings, type AppSettings } from '@shared/settings'
 import { bugIssueUrl } from '@core/support/bug-report'
 import { demoMode } from './demo'
 import * as native from './native'
 import { webCloudConfig, webCloudHandlers } from './web-cloud'
-import { stashFit } from './fit-stash'
+import { ScreenWake, appleMobileBrowser, openExternal, saveBlob } from './web-io'
+import { stashFit, stashedFit } from './fit-stash'
 import { profileKey, webProfileHandlers } from './web-profiles'
+import { pushToast } from '../stores/ride'
 
 // Storage keys keep the old brand so the rename doesn't wipe an iPhone's
 // settings or lose a ride that was recording when the app updated. Each is the
@@ -29,6 +32,7 @@ function webOs(): string {
   return ua.match(/Mac OS X ([\d_]+)/)?.[1]?.replace(/_/g, '.') ?? 'unknown'
 }
 const JOURNAL_PREFIX = profileKey('freegaz.web.journal.')
+const updateReason = () => (native.isNative() ? ('app-store' as const) : ('web' as const))
 const groupRideOff = (): GroupRideState => ({ status: 'off', route: null, riders: [], riding: false, hold: null, problem: null, retryAt: null })
 
 const ls = {
@@ -85,9 +89,11 @@ export function createWebShim(): CrankHogBridge {
     settings = mergeSettings(settings, { cloud: { deviceId: crypto.randomUUID() } })
     ls.set(SETTINGS_KEY, JSON.stringify(settings))
   }
-  let wakeLock: { release(): Promise<void> } | null = null
-  // rides being journaled now: switching profiles waits for them
+  const screenWake = new ScreenWake()
+  // rides being journaled now: switching profiles waits for them, and no link takes the page away from them
   const riding = new Set<string>()
+  /** A new tab, or this one where the browser won't open one, but never this one mid-ride: false then. */
+  const openLink = (url: string) => openExternal(url, { stay: riding.size > 0 }) !== 'blocked'
 
   const handlers: Handlers = {
     'app.ping': ({ msg }) => ({ pong: msg, version: `${__CRANKHOG_VERSION__}-${native.isNative() ? 'ios' : 'web'}`, platform: 'web' }),
@@ -109,13 +115,13 @@ export function createWebShim(): CrankHogBridge {
     'support.reportBug': async ({ title, body }) => {
       const { url, trimmed } = bugIssueUrl(title, body)
       if (native.isNative()) await native.openUrl(url)
-      else window.open(url, '_blank', 'noopener')
+      else if (!openLink(url)) return { ok: false, trimmed }
       return { ok: true, trimmed }
     },
-    // the web app updates itself through its service worker
-    'update.status': () => ({ state: 'unsupported', reason: 'web' }),
-    'update.check': () => ({ state: 'unsupported', reason: 'web' }),
-    'update.download': () => ({ state: 'unsupported', reason: 'web' }),
+    // the web app updates itself through its service worker, the iPhone app through the App Store
+    'update.status': () => ({ state: 'unsupported', reason: updateReason() }),
+    'update.check': () => ({ state: 'unsupported', reason: updateReason() }),
+    'update.download': () => ({ state: 'unsupported', reason: updateReason() }),
     // the natural voices need the Mac app's voice process
     'voices.status': () => ({ state: 'unsupported' }),
     'voices.download': () => ({ state: 'unsupported' }),
@@ -192,29 +198,44 @@ export function createWebShim(): CrankHogBridge {
     'files.saveFit': async ({ fileName, bytes }) => {
       const name = fileName.endsWith('.fit') ? fileName : `${fileName}.fit`
       if (native.isNative()) return { path: await native.saveFile('Rides', name, bytes), fileName: name }
+      const path = `Downloads/${name}`
+      // An iPhone browser (Bluefy, to ride) may do nothing with a download, or open the file in place
+      // of the app while the ride saves: the file stays in the browser, and the ride's page saves it
+      // with the share sheet when the rider asks (Send to Garmin Connect).
+      if (appleMobileBrowser(navigator)) {
+        // Never a share or download here: this runs before the ride is written, with no tap behind it. A browser that
+        // won't keep the file holds it in memory for this visit (fit-stash.ts), for the saved ride's FIT file button.
+        await stashFit(path, bytes)
+        return { path, fileName: name }
+      }
       // a download can't be read back: a copy stays in the browser for Strava (fit-stash.ts), where Strava can connect at all
-      if (webCloudConfig()) await stashFit(`Downloads/${name}`, bytes)
-      const url = URL.createObjectURL(new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = name
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-      return { path: `Downloads/${name}`, fileName: name }
+      if (webCloudConfig()) await stashFit(path, bytes)
+      await saveBlob(name, new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }))
+      return { path, fileName: name }
     },
     'files.saveAs': async ({ defaultName, bytes }) => {
       if (native.isNative()) return { path: await native.saveFile('', defaultName, bytes, true) }
-      const url = URL.createObjectURL(new Blob([bytes.slice()]))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = defaultName
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-      return { path: `Downloads/${defaultName}` }
+      const how = await saveBlob(defaultName, new Blob([bytes.slice()]), { share: appleMobileBrowser(navigator) })
+      return { path: how === 'cancelled' ? null : `Downloads/${defaultName}` }
     },
     'files.exportDir': () => ({ dir: native.isNative() ? 'On My iPhone → CrankHog → Rides' : 'Downloads' }),
     'files.chooseExportDir': () => ({ dir: null }),
-    'files.reveal': () => ({ ok: false }),
+    // "FIT file": the phone's share sheet for its own copy; in a browser, the copy kept when the ride saved
+    'files.reveal': async ({ path }) => {
+      if (native.isNative()) return { ok: await native.shareFile(path) }
+      const bytes = await stashedFit(path)
+      if (!bytes) {
+        pushToast(
+          appleMobileBrowser(navigator)
+            ? { tone: 'info', title: 'This ride’s FIT file isn’t here', body: 'This browser couldn’t keep it, or it’s past the 30 days it keeps one.' }
+            : { tone: 'info', title: 'No copy of this FIT file here', body: 'It downloaded when the ride saved: look in your Downloads folder.' },
+        )
+        return { ok: false }
+      }
+      const name = path.split('/').pop() || 'ride.fit'
+      await saveBlob(name, new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }), { share: appleMobileBrowser(navigator) })
+      return { ok: true }
+    },
     // ride moments need the Mac app's window capture
     'ride.capture': () => ({ image: null, width: 0, height: 0 }),
     'files.saveImage': ({ fileName }) => ({ path: '', fileName }),
@@ -230,12 +251,7 @@ export function createWebShim(): CrankHogBridge {
         await native.saveFile('Workouts', fileName, new TextEncoder().encode(text), true)
         return { paths: [], error: null }
       }
-      const url = URL.createObjectURL(new Blob([text], { type: 'application/xml' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = fileName
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await saveBlob(fileName, new Blob([text], { type: 'application/xml' }), { share: appleMobileBrowser(navigator) })
       return { paths: [], error: null }
     },
     'files.openUrl': async ({ url }) => {
@@ -248,8 +264,10 @@ export function createWebShim(): CrankHogBridge {
         await native.openUrl(url)
         return { ok: true }
       }
-      window.open(url, '_blank', 'noopener')
-      return { ok: true }
+      // a new tab, or this one where the browser won't open one (Strava's sign-in comes back either way)
+      if (openLink(url)) return { ok: true }
+      pushToast({ tone: 'info', title: 'Link not opened', body: 'Leaving this page would end the ride. Open it after you finish.' })
+      return { ok: false }
     },
     // Strava goes through the rider's CrankHog account (web-strava.ts, in webCloudHandlers below); the rest
     // need the main process (secrets, loopback OAuth): unavailable in the browser build.
@@ -274,17 +292,6 @@ export function createWebShim(): CrankHogBridge {
     'google.connect': () => ({ ok: false, error: 'Google Calendar needs the Mac app, which keeps your sign-in safe.' }),
     'google.disconnect': () => ({ ok: true }),
     'google.calendar.sync': () => ({ ok: false }),
-    // AI runs in main (keys never touch the renderer); the browser build uses offline personas only.
-    'ai.status': () => ({ provider: null, configured: false, model: null, keys: { anthropic: false, openai: false, grok: false }, breakerOpen: false }),
-    'ai.configure': () => ({ provider: null, configured: false, model: null, keys: { anthropic: false, openai: false, grok: false }, breakerOpen: false }),
-    'ai.models': () => ({ models: [], error: 'AI needs the desktop app' }),
-    'ai.complete': () => ({ ok: false, error: 'AI needs the desktop app', code: 'not-configured' }),
-    'ai.structured': () => ({ ok: false, error: 'AI needs the desktop app', code: 'not-configured' }),
-    'ai.stream.start': ({ streamId }) => {
-      setTimeout(() => fire('ai.stream.end', { streamId, text: null, error: 'AI needs the desktop app', code: 'not-configured', model: null }), 0)
-      return { ok: true }
-    },
-    'ai.stream.cancel': () => ({ ok: true }),
     'minihud.toggle': () => ({ open: false }),
     'minihud.setClickThrough': () => ({ ok: true }),
     'ride.command': (cmd) => {
@@ -303,7 +310,7 @@ export function createWebShim(): CrankHogBridge {
     // Ride with others needs the Mac app: its connection lives in the main process
     'groupRide.set': groupRideOff,
     'groupRide.status': groupRideOff,
-    // Cloud sync talks to Supabase from the page here (there's no main process)
+    // Cloud sync talks to Supabase from the page here (there's no main process), and Strava and AI go through it
     ...webCloudHandlers({ fire, deviceId: () => settings.cloud.deviceId, isNative: native.isNative() }),
     ...webProfileHandlers({ settings: () => settings, riding: () => riding.size > 0, native: native.isNative }),
     'power.keepAwake': async ({ on }) => {
@@ -311,16 +318,8 @@ export function createWebShim(): CrankHogBridge {
         await native.keepAwake(on).catch(() => undefined)
         return { ok: true }
       }
-      try {
-        if (on && !wakeLock) wakeLock = await (navigator as unknown as { wakeLock: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock.request('screen')
-        if (!on && wakeLock) {
-          await wakeLock.release()
-          wakeLock = null
-        }
-        return { ok: true }
-      } catch {
-        return { ok: false }
-      }
+      // iOS lets go of it whenever the page is hidden; ScreenWake asks again as it comes back
+      return { ok: await screenWake.set(on) }
     },
   }
 

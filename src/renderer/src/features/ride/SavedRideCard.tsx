@@ -14,6 +14,7 @@ import { WardrobeUnlocksLine } from '../wardrobe/WardrobeUnlocksLine'
 import { HogbucksLine } from '../hogbucks/HogbucksLine'
 import { WhoWatched } from '../watch/WhoWatched'
 import { SendMomentToCrew } from '../community/crew/SendMomentToCrew'
+import { GARMIN_IMPORT_URL } from '@core/support/garmin-import'
 
 /** Shown after a ride is saved: the headline numbers and what happened to the file. */
 export function SavedRideCard() {
@@ -85,7 +86,8 @@ export function SavedRideCard() {
       <div className="mt-3 flex flex-wrap gap-2">
         {saved.fitPath && (
           <Button size="sm" onClick={() => void bridge().invoke('files.reveal', { path: saved.fitPath! })}>
-            <FolderOpen className="size-3.5" /> Show FIT file
+            {/* the web and iPhone apps save (or share) the file, labelled as on the ride's page; the Mac shows it in Finder */}
+            <FolderOpen className="size-3.5" /> {__CRANKHOG_WEB__ ? 'FIT file' : 'Show FIT file'}
           </Button>
         )}
         {!saved.uploads.includes('strava') && !s.simulated && (
@@ -94,7 +96,7 @@ export function SavedRideCard() {
           </Button>
         )}
         {!s.simulated && (
-          <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://connect.garmin.com/modern/import-data' })}>
+          <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: GARMIN_IMPORT_URL })}>
             <ExternalLink className="size-3.5" /> Garmin Connect import
           </Button>
         )}
@@ -121,8 +123,9 @@ function Moments({ rideId, moments }: { rideId: string; moments: SavedMoment[] }
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="text-sm font-semibold">Moments for your Strava post</div>
         {activityId && (
-          <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: `https://www.strava.com/activities/${activityId}` })}>
-            <ExternalLink className="size-3.5" /> Open on Strava
+          // Strava's brand guidelines: a link back to Strava says "View on Strava", in bold
+          <Button size="sm" variant="ghost" className="font-bold" onClick={() => void bridge().invoke('files.openUrl', { url: `https://www.strava.com/activities/${activityId}` })}>
+            <ExternalLink className="size-3.5" /> View on Strava
           </Button>
         )}
       </div>

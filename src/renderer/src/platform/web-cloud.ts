@@ -10,6 +10,8 @@ import { WatchSessions } from '@cloud/watch'
 import { runGarminOp } from '@cloud/garmin'
 import { cloudAuthKey, profileKey } from './web-profiles'
 import { webStravaHandlers, type StravaHandlers } from './web-strava'
+import { webAiHandlers, type AiHandlers } from './web-ai'
+import { setAiConsentAccount } from './ai-consent'
 
 declare const __CRANKHOG_CLOUD__: CloudConfig | null | undefined
 
@@ -40,6 +42,20 @@ const sessionStorageAdapter = {
   },
 }
 
+/**
+ * Whether the open profile keeps a sign-in on this device: supabase-js's stored session, under this profile's own key.
+ * It stays through being offline (an expired token it can't refresh is left in place), and goes only when the rider
+ * signs out or deletes the account, or the server refuses it. The iPhone's Hosted gate reads this
+ * (features/account/hosted-gate.ts), so a phone that's offline is never taken for one that's signed out.
+ */
+export function webSessionKept(): boolean {
+  try {
+    return !!localStorage.getItem(SESSION_PREFIX + cloudAuthKey(CLOUD_AUTH_KEY))
+  } catch {
+    return false
+  }
+}
+
 export function webCloudConfig(): CloudConfig | null {
   const c = typeof __CRANKHOG_CLOUD__ === 'undefined' ? null : __CRANKHOG_CLOUD__
   return c?.url && c.key ? c : null
@@ -55,7 +71,7 @@ async function result<T extends object>(fn: () => Promise<T>): Promise<{ ok: boo
 }
 
 type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | 'community' | 'watch' | 'garmin'>
-type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers
+type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers & AiHandlers
 
 export function webCloudHandlers(opts: {
   fire: <E extends EventChannel>(event: E, payload: EventMap[E]) => void
@@ -78,10 +94,21 @@ export function webCloudHandlers(opts: {
     account: () => userId,
     fire: opts.fire,
   })
+  // AI through the account (web-ai.ts): the rider's key stays there, used only by CrankHog's server
+  const ai = webAiHandlers({
+    api: () => (config ? need().ai : null),
+    signedIn: () => status.signedIn,
+    account: () => userId,
+    deviceId: opts.deviceId,
+    fire: opts.fire,
+  })
+  // the AI consent asked and kept is always the account signed in now's (ai-consent.ts)
+  setAiConsentAccount(() => (status.signedIn ? userId : null))
   const account = (a: { userId: string; email: string | null } | null) => {
     userId = a?.userId ?? null
     set({ signedIn: a !== null, email: a?.email ?? null })
     strava.signedInChanged()
+    ai.signedInChanged()
   }
   const need = (): CloudApi => {
     if (!config) throw new Error('This build has no cloud project.')
@@ -106,6 +133,12 @@ export function webCloudHandlers(opts: {
     'cloud.verifyCode': ({ email, code }) =>
       result(async () => {
         const a = await need().verifyCode(email, code)
+        set({ signedIn: true, email: a.email, lastError: null })
+        return {}
+      }),
+    'cloud.signInWithPassword': ({ email, password }) =>
+      result(async () => {
+        const a = await need().signInWithPassword(email, password)
         set({ signedIn: true, email: a.email, lastError: null })
         return {}
       }),
@@ -145,5 +178,6 @@ export function webCloudHandlers(opts: {
     watch: (op) => result(async () => watching.run(op)),
     garmin: (op) => result(async () => ({ data: await runGarminOp(need().garmin, op) })),
     ...strava.handlers,
+    ...ai.handlers,
   }
 }

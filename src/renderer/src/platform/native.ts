@@ -7,6 +7,18 @@ import { phoneFilesRoot } from './web-profiles'
 /** True inside the App Store build (a native iOS shell around the web app). */
 export const isNative = (): boolean => Capacitor.isNativePlatform()
 
+/**
+ * Stops iOS zooming the page in whenever a text box is focused. It does that for any input under 16px, and every
+ * box here is 14px, so the first screen (the sign-in) zoomed in and ran off the right edge. Only the iPhone app
+ * asks this: in a browser, `maximum-scale` would also take pinch-zoom away on Android.
+ */
+export function stopFocusZoom(doc: Document = document): void {
+  const meta = doc.querySelector('meta[name="viewport"]')
+  const content = meta?.getAttribute('content')
+  if (!meta || !content || /maximum-scale/.test(content)) return
+  meta.setAttribute('content', `${content}, maximum-scale=1`)
+}
+
 const toBase64 = (bytes: Uint8Array): string => {
   let s = ''
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
@@ -38,6 +50,19 @@ export async function readFileBase64(path: string): Promise<string | null> {
     return typeof data === 'string' ? data : toBase64(new Uint8Array(await data.arrayBuffer()))
   } catch {
     return null
+  }
+}
+
+/** Opens the share sheet for a file saveFile wrote (Save to Files, AirDrop, Garmin Connect's import on a computer…). */
+export async function shareFile(path: string): Promise<boolean> {
+  const { Directory, Filesystem } = await import('@capacitor/filesystem')
+  try {
+    const { uri } = await Filesystem.getUri({ path, directory: Directory.Documents })
+    const { Share } = await import('@capacitor/share')
+    await Share.share({ title: path.split('/').pop(), files: [uri] })
+    return true
+  } catch {
+    return false
   }
 }
 

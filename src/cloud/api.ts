@@ -5,6 +5,7 @@
 
 import { createClient, type SupabaseClient, type SupportedStorage } from '@supabase/supabase-js'
 import { PUSH_BATCH, PULL_PAGE, type CloudRecord, type CloudScope, type RecordPush } from '@core/cloud/records'
+import { AiAccountApi } from './ai'
 import { WatchApi } from './watch'
 import { CommunityApi } from './community'
 import { GarminApi } from './garmin'
@@ -66,6 +67,9 @@ const fromRow = (r: Row): CloudRecord => ({
 
 const iso = (ms: number) => new Date(ms).toISOString()
 
+/** What a refused password sign-in says, whatever the reason: it never tells whether an address has an account. */
+export const PASSWORD_REFUSED = 'That email and password didn’t work.'
+
 /** Turns whatever Supabase threw into a CloudError a rider can read. */
 export function toCloudError(e: unknown): CloudError {
   if (e instanceof CloudError) return e
@@ -111,6 +115,8 @@ export class CloudApi {
   readonly garmin: GarminApi
   /** Strava through the account, for the web and iPhone apps (strava.ts). */
   readonly strava: StravaAccountApi
+  /** The rider's AI provider through the account, for the web and iPhone apps (ai.ts). */
+  readonly ai: AiAccountApi
 
   /** `storageKey`: a profile in the web app gets its own (web-profiles.ts), so tabs on two profiles never hear each other's sign-ins. */
   constructor(config: CloudConfig, storage: SupportedStorage, storageKey = CLOUD_AUTH_KEY) {
@@ -122,6 +128,7 @@ export class CloudApi {
     this.watch = new WatchApi(this.client, check)
     this.garmin = new GarminApi(this.client, check)
     this.strava = new StravaAccountApi(this.client, check)
+    this.ai = new AiAccountApi(this.client)
   }
 
   /** The signed-in rider, or null. */
@@ -149,6 +156,23 @@ export class CloudApi {
     const data = await check(this.client.auth.verifyOtp({ email, token: code, type: 'email' }))
     const user = data.user
     if (!user) throw new CloudError("That code didn't work.", 'code')
+    return { userId: user.id, email: user.email ?? null }
+  }
+
+  /**
+   * Signs in with a password: only for accounts CrankHog has given one (App Review's), as riders sign in by code and
+   * no build sets a password. Every refusal but the network's and the rate limit's reads the same (`PASSWORD_REFUSED`).
+   */
+  async signInWithPassword(email: string, password: string): Promise<CloudAccount> {
+    let user: { id: string; email?: string } | null
+    try {
+      user = (await check<{ user: { id: string; email?: string } | null }>(this.client.auth.signInWithPassword({ email, password }))).user
+    } catch (e) {
+      const err = toCloudError(e)
+      if (err.kind === 'offline' || err.kind === 'rate') throw err
+      throw new CloudError(PASSWORD_REFUSED, 'code')
+    }
+    if (!user) throw new CloudError(PASSWORD_REFUSED, 'code')
     return { userId: user.id, email: user.email ?? null }
   }
 
