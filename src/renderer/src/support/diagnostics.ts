@@ -34,8 +34,8 @@ export async function collectDiagnostics(): Promise<Diagnostics> {
       Coach: s.coach.enabled ? `${s.coach.personaId}, spice ${s.coach.spice}, ${s.coach.profanity}, voice ${s.coach.voice ? 'on' : 'off'}` : 'off',
       AI: ai?.provider ? `${ai.provider}${ai.configured ? '' : ' (not set up)'}` : 'off',
       Ride: ride.active ? `recording (${ride.snapshot?.state ?? 'riding'})` : 'none',
-      // in a browser, what its Web Bluetooth has (Bluefy and the like may leave parts out)
-      ...(__CRANKHOG_WEB__ && !isNative() ? { Bluetooth: describeWebBluetooth() } : {}),
+      // what Web Bluetooth has and which fallbacks it needed: the Mac app and every browser (Bluefy and the like may leave parts out)
+      ...(!isNative() ? { Bluetooth: describeWebBluetooth() } : {}),
     },
     recent,
   }

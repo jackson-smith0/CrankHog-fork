@@ -26,6 +26,8 @@ import { useSettings } from '../../stores/settings'
 import { HR_ZONE_LABELS, POWER_ZONE_LABELS, zoneVar } from '../../ui/zones'
 import { DebriefCard } from '../ai/DebriefCard'
 import { isNative } from '../../platform/native'
+import { FIT_STASH_KEEP_MS } from '../../platform/fit-stash'
+import { appleMobileBrowser } from '../../platform/web-io'
 import { phoneFilesPlace } from '../../platform/web-profiles'
 import { RideLevelsCard } from '../progression/RideLevels'
 import { StravaSendButton, StravaSendNote } from './StravaSend'
@@ -45,9 +47,12 @@ export function RideDetailPage() {
   const navigate = useNavigate()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const strava = useStravaSend(rideId, ride)
+  const [openedAt] = useState(() => Date.now())
 
   if (ride === undefined) return <div className="p-10 text-ink-faint">Loading…</div>
   if (ride === null) return <div className="p-10 text-ink-faint">Ride not found.</div>
+  // an iPhone browser keeps no download, only the FIT stash's copy for 30 days: past that there's no file to save or import
+  const fitGone = appleMobileBrowser(navigator, isNative()) && openedAt - (ride.endedAt || ride.startedAt) > FIT_STASH_KEEP_MS
 
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8 pb-12">
@@ -61,14 +66,14 @@ export function RideDetailPage() {
                 <ArrowLeft className="size-3.5" /> History
               </Link>
             </Button>
-            {ride.fit?.path && (
+            {ride.fit?.path && !fitGone && (
               <Button size="sm" onClick={() => void bridge().invoke('files.reveal', { path: ride.fit!.path! })}>
                 <FolderOpen className="size-3.5" /> FIT file
               </Button>
             )}
             <StravaSendButton control={strava} />
             {/* Garmin takes no uploads from apps: the rider imports the FIT file on Garmin Connect's page */}
-            {ride.fit?.path && !ride.simulated && !ride.imported && (
+            {ride.fit?.path && !ride.simulated && !ride.imported && !fitGone && (
               <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.openUrl', { url: GARMIN_IMPORT_URL })}>
                 <ExternalLink className="size-3.5" /> Garmin Connect import
               </Button>

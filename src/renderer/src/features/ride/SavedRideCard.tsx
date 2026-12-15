@@ -86,8 +86,8 @@ export function SavedRideCard() {
       <div className="mt-3 flex flex-wrap gap-2">
         {saved.fitPath && (
           <Button size="sm" onClick={() => void bridge().invoke('files.reveal', { path: saved.fitPath! })}>
-            {/* the web and iPhone apps save (or share) the file; the Mac shows it in Finder */}
-            <FolderOpen className="size-3.5" /> {__CRANKHOG_WEB__ ? 'Save FIT file' : 'Show FIT file'}
+            {/* the web and iPhone apps save (or share) the file, labelled as on the ride's page; the Mac shows it in Finder */}
+            <FolderOpen className="size-3.5" /> {__CRANKHOG_WEB__ ? 'FIT file' : 'Show FIT file'}
           </Button>
         )}
         {!saved.uploads.includes('strava') && !s.simulated && (

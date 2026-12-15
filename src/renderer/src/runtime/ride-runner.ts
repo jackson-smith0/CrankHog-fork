@@ -198,7 +198,7 @@ export class RideRunner {
         // a browser that can't keep the screen on (an older iPhone browser): say so once, so the phone doesn't lock mid-ride
         if (r.ok || !__CRANKHOG_WEB__ || screenWakeNoted) return
         screenWakeNoted = true
-        pushToast({ tone: 'info', title: 'This browser can’t keep the screen on', body: 'If the phone locks, the trainer and sensors can drop. On an iPhone, set Auto-Lock to Never for the ride (Settings → Display & Brightness).' })
+        pushToast({ tone: 'info', title: 'Your screen may lock', body: 'This browser can’t keep it on, and the trainer can drop if it locks. Set Auto-Lock to Never while you ride.' })
       })
       .catch(() => undefined)
   }
