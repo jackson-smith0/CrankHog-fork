@@ -66,7 +66,7 @@ function NoBluetoothNotice() {
         <div className="space-y-2" data-testid="no-bluetooth-ios">
           <p className="font-semibold">Browsers on iPhone and iPad can't talk to Bluetooth trainers or heart-rate straps.</p>
           <p className="text-ink-dim">
-            Apple leaves Web Bluetooth out of Safari and every other iOS browser. Bluefy, a browser on the App Store, adds it: open this page in Bluefy to ride with your trainer. {demo}
+            Apple leaves Web Bluetooth out of Safari and every other iOS browser. Bluefy, a browser on the App Store, adds it: open this page in Bluefy to ride with your trainer (new, and not yet tried on every iPhone and trainer: if pairing fails, report a bug from Settings → About). {demo}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button asChild size="sm" variant="primary">
