@@ -9,6 +9,7 @@
 // needed go into bug reports (describeWebBluetooth).
 import {
   BleError,
+  HANDSHAKE_TIMEOUT_MS,
   type AcquireRequest,
   type BlePeripheral,
   type BleTransport,
@@ -154,12 +155,37 @@ class WebBluetoothPeripheral implements BlePeripheral {
   }
 }
 
-/** A dropped link: never a reason to probe, which would only fail the same way more slowly. */
-const isDisconnect = (e: unknown) => (e as { name?: string } | null)?.name === 'NetworkError'
+const errorName = (e: unknown) => (e as { name?: string } | null)?.name
+
+/**
+ * A dropped link: Chrome's NetworkError, or anything thrown once the server
+ * says it's no longer connected (an iPhone browser may throw InvalidStateError).
+ */
+const isDisconnect = (e: unknown, server: BluetoothRemoteGATTServer) =>
+  !(e instanceof BleError) && (errorName(e) === 'NetworkError' || !server.connected)
+
+/**
+ * The only answers a probe takes as "not on this device": not found, or a
+ * service the browser won't let the page use. Any other error (a GATT
+ * operation that failed, a busy link) is a real failure, never an absence,
+ * or a hiccup on FTMS would hand the trainer to the Wahoo driver.
+ */
+const isAbsent = (e: unknown) => errorName(e) === 'NotFoundError' || errorName(e) === 'SecurityError'
+
+/**
+ * How long a probe may keep asking. It runs inside one queued operation that
+ * times out at HANDSHAKE_TIMEOUT_MS; past that the queue starts the next
+ * operation, so the probe stops asking well before, leaving room for the
+ * lookup already in flight, and never overlaps it.
+ */
+export const PROBE_DEADLINE_MS = HANDSHAKE_TIMEOUT_MS - 5_000
 
 export class WebGattSession implements GattSession {
   private readonly serviceCache = new Map<Uuid, Promise<BluetoothRemoteGATTService>>()
   private readonly charCache = new Map<string, Promise<BluetoothRemoteGATTCharacteristic>>()
+  /** What a probe found, once per session: the battery poll asks every 5 minutes. */
+  private probedServices: Promise<Uuid[]> | null = null
+  private readonly probedChars = new Map<Uuid, Promise<Uuid[]>>()
 
   constructor(
     private readonly server: BluetoothRemoteGATTServer,
@@ -168,62 +194,82 @@ export class WebGattSession implements GattSession {
   ) {}
 
   async services(): Promise<Uuid[]> {
-    let listError: unknown = null
+    // Probe only when the browser has no list call. A list call that fails
+    // (a transient GATT error, a dropped link) fails here, as it always has.
     if (typeof this.server.getPrimaryServices === 'function') {
       try {
         const list = await this.server.getPrimaryServices()
         return list.map((s) => normalizeUuid(s.uuid))
       } catch (e) {
-        if (isDisconnect(e) || this.probe.length === 0) throw mapError(e)
-        listError = e
+        throw this.fail(e)
       }
-    } else if (this.probe.length === 0) {
-      throw new BleError('This browser cannot list a device’s services', 'gatt')
     }
+    if (this.probe.length === 0) throw new BleError('This browser cannot list a device’s services', 'gatt')
     usedFallback('probe-services')
-    // one at a time: one GATT operation in flight per device
-    const found: Uuid[] = []
-    for (const uuid of this.probe) {
-      try {
-        await this.service(uuid)
-        found.push(uuid)
-      } catch (e) {
-        if (isDisconnect(e)) throw mapError(e)
-      }
-    }
-    if (found.length === 0 && listError) throw mapError(listError)
-    return found
+    this.probedServices ??= this.forgetOnFailure(this.probeEach(this.probe, (uuid) => this.service(uuid)), () => {
+      this.probedServices = null
+    })
+    return [...(await this.probedServices)]
   }
 
   async characteristics(service: Uuid): Promise<Uuid[]> {
     const svc = await this.service(service).catch((e: unknown) => {
-      throw mapError(e)
+      throw this.fail(e)
     })
-    const known = KNOWN_CHARACTERISTICS[normalizeUuid(service)] ?? []
-    let listError: unknown = null
     if (typeof svc.getCharacteristics === 'function') {
       try {
         const chars = await svc.getCharacteristics()
         return chars.map((c) => normalizeUuid(c.uuid))
       } catch (e) {
-        if (isDisconnect(e) || known.length === 0) throw mapError(e)
-        listError = e
+        throw this.fail(e)
       }
-    } else if (known.length === 0) {
-      throw new BleError('This browser cannot list a service’s characteristics', 'gatt')
     }
+    const key = normalizeUuid(service)
+    const known = KNOWN_CHARACTERISTICS[key] ?? []
+    if (known.length === 0) throw new BleError('This browser cannot list a service’s characteristics', 'gatt')
     usedFallback('probe-characteristics')
+    let probed = this.probedChars.get(key)
+    if (!probed) {
+      probed = this.forgetOnFailure(this.probeEach(known, (uuid) => this.char(service, uuid)), () => this.probedChars.delete(key))
+      this.probedChars.set(key, probed)
+    }
+    return [...(await probed)]
+  }
+
+  /**
+   * Asks for each uuid in turn, one GATT operation at a time, and returns
+   * those the device has. Stops with a disconnect as soon as the link drops,
+   * and with a timeout once PROBE_DEADLINE_MS is up.
+   */
+  private async probeEach(uuids: readonly Uuid[], lookUp: (uuid: Uuid) => Promise<unknown>): Promise<Uuid[]> {
+    const deadline = Date.now() + PROBE_DEADLINE_MS
     const found: Uuid[] = []
-    for (const uuid of known) {
+    for (const uuid of uuids) {
+      if (!this.server.connected) throw new BleError('The device disconnected', 'disconnected')
+      if (Date.now() >= deadline) throw new BleError(`Probing the device took over ${PROBE_DEADLINE_MS / 1000} s`, 'timeout')
       try {
-        await this.char(service, uuid)
+        await lookUp(uuid)
         found.push(uuid)
       } catch (e) {
-        if (isDisconnect(e)) throw mapError(e)
+        if (isDisconnect(e, this.server) || !isAbsent(e)) throw this.fail(e)
       }
     }
-    if (found.length === 0 && listError) throw mapError(listError)
     return found
+  }
+
+  /** A failed probe isn't kept, so the next call (a reconnect's) asks again. */
+  private forgetOnFailure<T>(p: Promise<T>, forget: () => void): Promise<T> {
+    p.catch(forget)
+    return p
+  }
+
+  /** Maps a browser error, calling it a disconnect whenever the link is gone. */
+  private fail(e: unknown): BleError {
+    if (isDisconnect(e, this.server)) {
+      const err = e as { message?: string } | null
+      return new BleError(err?.message ?? 'The device disconnected', 'disconnected', e)
+    }
+    return mapError(e)
   }
 
   async read(service: Uuid, characteristic: Uuid): Promise<DataView> {
