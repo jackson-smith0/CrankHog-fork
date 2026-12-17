@@ -148,9 +148,11 @@ export function createWebShim(): CrankHogBridge {
       return settings
     },
     // Chrome shows its own device chooser; nothing to bridge.
-    'ble.prepare': () => ({ ok: true }),
+    // ...which a quiet rediscover scan must never bring up
+    'ble.prepare': (req) => ({ ok: !req.quiet }),
     'ble.choose': () => ({ ok: false }),
     'ble.requestAutoConnect': () => ({ ok: false }),
+    'ble.requestRediscover': () => ({ ok: false }),
 
     // Journals live in localStorage in the browser build (best-effort).
     'journal.begin': ({ rideId, meta }) => {

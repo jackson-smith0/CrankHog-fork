@@ -24,6 +24,14 @@ export interface DriverContext {
   emitRr(rrMs: number[], tMono?: number): void
   capture(entry: Omit<CaptureEntry, 'tMono' | 'sourceId'>): void
   warn(message: string): void
+  /** A repeating timer on the manager's clock, for a driver's keepalive. Cancel it in detach(). */
+  every(ms: number, fn: () => void): () => void
+  /**
+   * The driver has found the link dead though the platform hasn't said so (a
+   * device that stopped answering): the manager drops it and reconnects, as
+   * for a drop the platform reports.
+   */
+  lost(reason: string): void
 }
 
 export interface Driver {

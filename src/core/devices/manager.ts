@@ -49,6 +49,18 @@ export const ROLE_FILTERS: Record<DeviceRole, { services: string[]; namePrefixes
 }
 
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000]
+/**
+ * A Zwift Click sleeps when it's left alone and wakes on a press: try again
+ * often, so the press after a long ERG block finds it back within a couple of
+ * seconds rather than fifteen. A failed attempt on a sleeping Click costs
+ * nothing but a little radio time.
+ */
+const ROLE_BACKOFF_MS: Partial<Record<DeviceRole, readonly number[]>> = {
+  shifter: [500, 1000, 2000],
+}
+
+/** How long a rediscover scan looks for a device before giving up. */
+export const REDISCOVER_SCAN_MS = 15_000
 
 interface Slot {
   device: ManagedDevice
@@ -58,6 +70,10 @@ interface Slot {
   retryTimer: (() => void) | null
   wanted: boolean
   batteryTimer: (() => void) | null
+  /** An attempt to (re)connect is under way. */
+  establishing: boolean
+  /** When the link last dropped, while it's reconnecting. */
+  droppedAt: number | null
 }
 
 export interface DeviceManagerOptions {
@@ -143,6 +159,8 @@ export class DeviceManager {
       retryTimer: null,
       wanted: true,
       batteryTimer: null,
+      establishing: false,
+      droppedAt: null,
     }
     this.slots.set(role, slot)
     this.changed()
@@ -183,7 +201,62 @@ export class DeviceManager {
     for (const role of [...this.slots.keys()]) this.disconnect(role)
   }
 
+  /** Roles whose device dropped and has been reconnecting for at least `forMs`, longest first. */
+  lostFor(forMs: number): DeviceRole[] {
+    const now = this.opts.clock.now()
+    return [...this.slots.values()]
+      .filter((s) => s.wanted && s.device.state === 'reconnecting' && s.droppedAt !== null && now - s.droppedAt >= forMs)
+      .sort((a, b) => a.droppedAt! - b.droppedAt!)
+      .map((s) => s.device.role)
+  }
+
+  /** Whether the transport can look for a lost device quietly (Electron). */
+  get canRediscover(): boolean {
+    return typeof this.opts.transport.rediscover === 'function'
+  }
+
+  /**
+   * Looks for a device that dropped and hasn't come back: the platform can
+   * forget a device it hasn't heard from in a few minutes (Chromium does, a
+   * Zwift Click asleep through a long block), and after that retrying the old
+   * link never works however often it's tried. A quiet scan finds it again
+   * without a chooser; then it reconnects at once. True when it's back.
+   */
+  async rediscover(role: DeviceRole, scanMs = REDISCOVER_SCAN_MS): Promise<boolean> {
+    const transport = this.opts.transport
+    const slot = this.slots.get(role)
+    if (!transport.rediscover || !slot || !this.stillLost(role, slot)) return false
+    const filters = ROLE_FILTERS[role]
+    const peripheral = await transport.rediscover({
+      role,
+      filterServices: filters.services,
+      namePrefixes: filters.namePrefixes,
+      optionalServices: ALL_OPTIONAL_SERVICES,
+      preferredChooserId: slot.device.chooserId,
+      scanMs,
+    })
+    // an attempt that started during the scan may already be bringing it back on the old link
+    if (!peripheral || !this.stillLost(role, slot) || slot.establishing) return false
+    slot.retryTimer?.()
+    slot.retryTimer = null
+    slot.offDisconnect()
+    if (peripheral !== slot.peripheral) {
+      try {
+        slot.peripheral.disconnect()
+      } catch {
+        // already gone
+      }
+    }
+    slot.peripheral = peripheral
+    slot.offDisconnect = peripheral.onDisconnect(() => this.handleDrop(role, slot))
+    return this.attempt(role, slot, 0)
+  }
+
   // ---- internals ----------------------------------------------------------
+
+  private stillLost(role: DeviceRole, slot: Slot): boolean {
+    return this.slots.get(role) === slot && slot.wanted && slot.device.state === 'reconnecting'
+  }
 
   private async establish(slot: Slot): Promise<void> {
     const raw = await slot.peripheral.connect()
@@ -199,6 +272,7 @@ export class DeviceManager {
     slot.device.state = 'connected'
     slot.device.connectedAt = this.opts.clock.now()
     slot.device.lastError = undefined
+    slot.droppedAt = null
     this.changed()
     void this.readInfo(slot, session)
     this.startBattery(slot, session)
@@ -208,30 +282,58 @@ export class DeviceManager {
     if (this.slots.get(role) !== slot || !slot.wanted) return
     for (const d of slot.drivers) d.detach()
     slot.batteryTimer?.()
+    slot.retryTimer?.()
+    slot.retryTimer = null
+    if (slot.device.state !== 'reconnecting') slot.droppedAt = this.opts.clock.now()
     slot.device.state = 'reconnecting'
     this.changed()
     this.emit({ type: 'disconnected', role, willRetry: true })
     this.scheduleRetry(role, slot, 0)
   }
 
+  /** A driver found the link dead while the platform still says connected: drop it and reconnect. */
+  private linkLost(slot: Slot, reason: string): void {
+    const role = slot.device.role
+    if (this.slots.get(role) !== slot || !slot.wanted || slot.device.state !== 'connected') return
+    try {
+      slot.peripheral.disconnect()
+    } catch {
+      // already gone
+    }
+    this.handleDrop(role, slot)
+    slot.device.lastError = reason
+    this.changed()
+  }
+
   private scheduleRetry(role: DeviceRole, slot: Slot, attempt: number): void {
-    const delay = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]!
+    const backoff = ROLE_BACKOFF_MS[role] ?? BACKOFF_MS
+    const delay = backoff[Math.min(attempt, backoff.length - 1)]!
     slot.retryTimer = this.opts.clock.after(delay, () => {
       slot.retryTimer = null
-      if (this.slots.get(role) !== slot || !slot.wanted) return
-      this.establish(slot)
-        .then(() => {
-          slot.device.reconnects++
-          this.changed()
-          this.emit({ type: 'reconnected', role, device: { ...slot.device } })
-        })
-        .catch((e: unknown) => {
-          slot.device.lastError = errorMessage(e)
-          slot.device.state = 'reconnecting'
-          this.changed()
-          this.scheduleRetry(role, slot, attempt + 1)
-        })
+      if (this.slots.get(role) !== slot || !slot.wanted || slot.establishing) return
+      void this.attempt(role, slot, attempt)
     })
+  }
+
+  /** One try at bringing a dropped device back; on failure the next is scheduled. */
+  private async attempt(role: DeviceRole, slot: Slot, attempt: number): Promise<boolean> {
+    slot.establishing = true
+    try {
+      await this.establish(slot)
+    } catch (e) {
+      if (this.slots.get(role) !== slot || !slot.wanted) return false
+      slot.device.lastError = errorMessage(e)
+      slot.device.state = 'reconnecting'
+      this.changed()
+      this.scheduleRetry(role, slot, attempt + 1)
+      return false
+    } finally {
+      slot.establishing = false
+    }
+    slot.device.reconnects++
+    this.changed()
+    this.emit({ type: 'reconnected', role, device: { ...slot.device } })
+    return true
   }
 
   private contextFor(slot: Slot, driver: Driver): DriverContext {
@@ -244,6 +346,8 @@ export class DeviceManager {
       emitRr: (rrMs, tMono) => hub.ingestRr({ rrMs, tMono: tMono ?? clock.now(), sourceId }),
       capture: (entry) => onCapture?.({ ...entry, tMono: clock.now(), sourceId }),
       warn: (message) => this.emit({ type: 'warning', role: slot.device.role, message }),
+      every: (ms, fn) => clock.every(ms, fn),
+      lost: (reason) => this.linkLost(slot, reason),
     }
   }
 

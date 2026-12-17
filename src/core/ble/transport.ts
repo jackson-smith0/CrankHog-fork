@@ -20,10 +20,23 @@ export interface AcquireRequest {
   preferredChooserId?: string
 }
 
+/** A quiet scan for one remembered device: no chooser shown, given up after `scanMs`. */
+export interface RediscoverRequest extends AcquireRequest {
+  preferredChooserId: string
+  scanMs: number
+}
+
 export interface BleTransport {
   readonly kind: 'web-bluetooth' | 'native' | 'sim' | 'noble'
   /** Opens the chooser (or auto-picks) and resolves with the chosen peripheral. Rejects on cancel. */
   acquire(req: AcquireRequest): Promise<BlePeripheral>
+  /**
+   * Scans for a device the platform may have forgotten while it was away (a
+   * Zwift Click asleep for minutes), picking it only if it's seen and never
+   * showing a chooser. Null when it wasn't seen or the platform can't scan
+   * quietly. Optional: a transport without it just keeps retrying the link.
+   */
+  rediscover?(req: RediscoverRequest): Promise<BlePeripheral | null>
 }
 
 export interface BlePeripheral {

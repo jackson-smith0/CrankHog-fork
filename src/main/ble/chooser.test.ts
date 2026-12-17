@@ -64,4 +64,53 @@ describe('BluetoothChooser', () => {
     chooser.prepare({ requestId: 'r6', role: 'trainer' })
     expect(cb).toHaveBeenCalledExactlyOnceWith('')
   })
+
+  describe('a quiet rediscover scan', () => {
+    it('picks the remembered device without ever showing the chooser', () => {
+      const { chooser, pushed, chosen } = setup()
+      const cb = vi.fn()
+      expect(chooser.prepare({ requestId: 'q1', role: 'shifter', preferredChooserId: 'click-1', quiet: true, timeoutMs: 15_000 })).toBe(true)
+      chooser.onScan([{ deviceId: 'hrm-9', deviceName: 'HRM-Pro' }], cb)
+      chooser.onScan([{ deviceId: 'click-1', deviceName: 'Zwift Click' }], cb)
+      expect(cb).toHaveBeenCalledExactlyOnceWith('click-1')
+      expect(pushed).toEqual([])
+      expect(chosen).toEqual([{ requestId: 'q1', chooserId: 'click-1', name: 'Zwift Click' }])
+    })
+
+    it('gives up quietly at its own timeout', () => {
+      vi.useFakeTimers()
+      try {
+        const { chooser, pushed } = setup()
+        const cb = vi.fn()
+        chooser.prepare({ requestId: 'q2', role: 'shifter', preferredChooserId: 'click-1', quiet: true, timeoutMs: 15_000 })
+        chooser.onScan([{ deviceId: 'hrm-9', deviceName: 'HRM-Pro' }], cb)
+        vi.advanceTimersByTime(15_000)
+        expect(cb).toHaveBeenCalledExactlyOnceWith('')
+        expect(pushed).toEqual([])
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("never takes the place of the rider's chooser, and gives way to it", () => {
+      const { chooser } = setup()
+      const riders = vi.fn()
+      chooser.prepare({ requestId: 'r1', role: 'hr' })
+      chooser.onScan([{ deviceId: 'a', deviceName: 'A' }], riders)
+      expect(chooser.prepare({ requestId: 'q3', role: 'shifter', preferredChooserId: 'click-1', quiet: true })).toBe(false)
+      expect(chooser.choose('r1', 'a')).toBe(true)
+      expect(riders).toHaveBeenCalledExactlyOnceWith('a')
+
+      const quiet = vi.fn()
+      chooser.prepare({ requestId: 'q4', role: 'shifter', preferredChooserId: 'click-1', quiet: true })
+      chooser.onScan([], quiet)
+      expect(chooser.choose('q4', null)).toBe(false) // nobody picks for a quiet scan
+      expect(chooser.prepare({ requestId: 'r2', role: 'hr' })).toBe(true)
+      expect(quiet).toHaveBeenCalledExactlyOnceWith('')
+    })
+
+    it('needs a device to look for', () => {
+      expect(setup().chooser.prepare({ requestId: 'q5', role: 'shifter', quiet: true })).toBe(false)
+    })
+  })
 })
