@@ -49,6 +49,13 @@ const journal: JournalSink = {
   },
 }
 
+/** A hidden mission ridden as this ride (core/missions): its laps' names, and whether it was ridden to its end. */
+export interface MissionRide {
+  id: 'hoarfrost'
+  lapLabels: readonly string[]
+  complete: () => boolean
+}
+
 const newRideId = () => `r${Date.now().toString(36)}${crypto.randomUUID().slice(0, 8)}`
 
 export interface RideRunnerDeps {
@@ -77,6 +84,8 @@ export class RideRunner {
   /** Set synchronously in start(), so a double click can't create two sessions across its awaits. */
   private starting = false
   private readonly sessionListeners = new Set<(session: RideSession) => void>()
+  /** The mission this ride is, if any. */
+  private mission: MissionRide | null = null
 
   constructor(private readonly deps: RideRunnerDeps) {
     bridge().on('ride.command', (cmd) => this.command(cmd))
@@ -98,7 +107,7 @@ export class RideRunner {
     return () => this.sessionListeners.delete(listener)
   }
 
-  async start(opts: { plan?: RidePlan; name?: string; kind?: RideKind } = {}): Promise<void> {
+  async start(opts: { plan?: RidePlan; name?: string; kind?: RideKind; mission?: MissionRide } = {}): Promise<void> {
     if (this.active || this.starting) return
     if (this.deps.calibrating?.()) throw new Error('The trainer is calibrating. Finish or cancel the calibration, then start the ride.')
     // the Ride page offers the update in the start button's place; this is for any way in that missed it
@@ -112,7 +121,7 @@ export class RideRunner {
     }
   }
 
-  private async begin(opts: { plan?: RidePlan; name?: string; kind?: RideKind }): Promise<void> {
+  private async begin(opts: { plan?: RidePlan; name?: string; kind?: RideKind; mission?: MissionRide }): Promise<void> {
     const athlete = await athleteSnapshot()
     const bests = await bestPowers([5, 60, 300, 1200]).catch(() => ({}))
     const rideId = newRideId()
@@ -139,10 +148,13 @@ export class RideRunner {
         plan,
         layer,
         bests,
+        // a mission laps by scene, not by step
+        ...(opts.mission ? { segmentLaps: false } : {}),
       },
     )
     this.session = session
     this.journey = journey
+    this.mission = opts.mission ?? null
     // before the store takes the new ride's id, so Sir Loin's race is read as it stood. Only extras:
     // if watching for them fails, the ride goes on without them (like prepareRideJourney)
     this.stopExtras()
@@ -193,6 +205,7 @@ export class RideRunner {
       rescue: null,
       planFinished: false,
       ftpTest: null,
+      mission: opts.mission?.id ?? null,
     })
     // a friend's ghost armed for the next ride races this one, if its screen shows the race
     bindFriendGhost(rideId, session.kind)
@@ -281,6 +294,7 @@ export class RideRunner {
         workoutName: plan?.kind === 'workout' || plan?.kind === 'ftp-test' ? plan.name : undefined,
         workoutJson: plan?.workoutJson,
         ...(extras ? { extras } : {}),
+        ...(this.mission ? { lapLabels: [...this.mission.lapLabels], mission: { id: this.mission.id, complete: this.mission.complete() } } : {}),
       })
       await recordTestOnRide(session.rideId)
       const moments = await saveMoments(session.rideId, (saved.summary.fit?.fileName ?? saved.summary.name).replace(/\.fit$/i, ''))
@@ -310,6 +324,7 @@ export class RideRunner {
     } finally {
       this.session = null
       this.journey = null
+      this.mission = null
       releaseFriendGhost(session.rideId, { keep: tooShort })
       void bridge().invoke('power.keepAwake', { on: false })
     }
@@ -325,6 +340,7 @@ export class RideRunner {
     await bridge().invoke('journal.remove', { rideId: session.rideId })
     this.session = null
     this.journey = null
+    this.mission = null
     releaseFriendGhost(session.rideId)
     rideStore.setState({ active: false, rideId: null, snapshot: null, metrics: null, ...ENDED })
     void bridge().invoke('power.keepAwake', { on: false })
@@ -436,7 +452,7 @@ async function recordTestOnRide(rideId: string): Promise<void> {
   })
 }
 
-const ENDED = { plan: null, workout: null, actual: null, actualHr: null, rescue: null, planFinished: false, journeyCourse: null } as const
+const ENDED = { plan: null, workout: null, actual: null, actualHr: null, rescue: null, planFinished: false, journeyCourse: null, mission: null } as const
 
 async function saveTestFtp(session: RideSession, plan: WorkoutPlan, ftpW: number, basisW: number): Promise<number> {
   return recordFtp({
