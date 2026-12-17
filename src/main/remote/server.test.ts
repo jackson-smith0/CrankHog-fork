@@ -91,6 +91,21 @@ describe('RemoteServer', () => {
     ws.close()
   })
 
+  it('tells open phones to load a new layout', async () => {
+    const { url } = await start()
+    const ws = await openWs(`ws://${url.host}${url.pathname}ws`, `http://${url.host}`)
+    const got = new Promise<string>((resolve) =>
+      ws.on('message', (raw) => {
+        const m = JSON.parse(raw.toString()) as { type: string }
+        if (m.type === 'reload') resolve(m.type)
+      }),
+    )
+    await new Promise((r) => setTimeout(r, 30))
+    server!.reloadClients()
+    expect(await got).toBe('reload')
+    ws.close()
+  })
+
   it('rotates the token on every start and can kick clients', async () => {
     const a = await start()
     const ws = await openWs(`ws://${a.url.host}${a.url.pathname}ws`, `http://${a.url.host}`)
