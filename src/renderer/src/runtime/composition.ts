@@ -28,6 +28,7 @@ import { requiredUpdateNow } from '../stores/updates'
 import { playBeep, primeBeeps } from '../audio/beeps'
 import { BeepRuntime } from './beeps'
 import { RideRunner } from './ride-runner'
+import { rediscoverHook, startRediscover } from './rediscover'
 import { GroupRideRuntime } from '../group-ride/runtime'
 
 export type AppInfo = InvokeRes<'app.info'>
@@ -105,7 +106,8 @@ export function initRuntime(info: AppInfo): Runtime {
   devices.onEvent((e) => {
     if (e.role === 'trainer' && (e.type === 'connected' || e.type === 'reconnected' || e.type === 'disconnected')) bindTrainer()
     if (e.type === 'warning') pushNotice(e.role, e.message)
-    // a Zwift Click sleeps after a minute without a press and wakes on the next: no notice for that
+    // a Zwift Click sleeps after a minute without a press and wakes on the next: no notice for that (the manager and
+    // runtime/rediscover.ts bring it back by themselves)
     if (e.type === 'disconnected' && e.role !== 'shifter') pushNotice(e.role, 'Connection lost. Reconnecting…')
     if (e.type === 'reconnected' && e.role !== 'shifter') pushNotice(e.role, 'Reconnected.')
   })
@@ -225,6 +227,20 @@ export function initRuntime(info: AppInfo): Runtime {
 
   // Launch auto-connect: main runs this hook with a user gesture.
   ;(window as unknown as { __crankhogAutoConnect?: () => Promise<void> }).__crankhogAutoConnect = runtime.autoConnect
+  // A device lost for a while (a Zwift Click asleep through a long block): main runs this hook, with a user gesture, for
+  // a quiet scan that finds it again
+  if (!simulated) {
+    ;(window as unknown as { __crankhogRediscover?: () => Promise<void> }).__crankhogRediscover = rediscoverHook(devices)
+    startRediscover({
+      devices,
+      clock,
+      requestScan: async () => (await bridge().invoke('ble.requestRediscover', {})).ok,
+      busy: () => {
+        const d = devicesStore.getState()
+        return d.chooser !== null || d.connecting.length > 0
+      },
+    })
+  }
   // E2E hook: only when launched by the test suite (CRANKHOG_TEST=1).
   if (info.isTest) (window as unknown as { __crankhogTest?: unknown }).__crankhogTest = { runtime }
 

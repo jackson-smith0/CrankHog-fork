@@ -192,3 +192,107 @@ describe('DeviceManager', () => {
     }
   })
 })
+
+describe('DeviceManager: keeping a shifter for the whole ride', () => {
+  /** A rediscover transport: hands back `found` (a new object for the same device, as Chromium does) or null. */
+  class ScanningTransport extends FakeTransport {
+    scans: number[] = []
+    found: FakePeripheral | null = null
+    async rediscover(req: AcquireRequest & { scanMs: number }) {
+      this.scans.push(req.scanMs)
+      expect(req.preferredChooserId).toBe('chooser-1')
+      return this.found
+    }
+  }
+
+  function setup() {
+    const clock = new FakeClock()
+    const attaches: DriverContext[] = []
+    const peripheral = new FakePeripheral()
+    const transport = new ScanningTransport(peripheral)
+    const mgr = new DeviceManager({ transport, hub: new SensorHub(), clock, driverFactory: fakeDriverFactory(attaches) })
+    const events: DeviceEvent['type'][] = []
+    mgr.onEvent((e) => events.push(e.type))
+    return { clock, attaches, peripheral, transport, mgr, events }
+  }
+
+  it('retries a dropped shifter every couple of seconds, not every fifteen', async () => {
+    const { clock, peripheral, mgr } = setup()
+    await mgr.connect('shifter')
+    peripheral.failConnects = 1000
+    peripheral.drop()
+    for (let t = 0; t < 60_000; t += 500) {
+      clock.advance(500)
+      await flush()
+    }
+    // 0.5 + 1 + 2 s, then every 2 s
+    expect(peripheral.connectCount).toBeGreaterThan(25)
+    peripheral.failConnects = 0
+    clock.advance(2000)
+    await flush()
+    expect(mgr.get('shifter')?.state).toBe('connected')
+  })
+
+  it('drops and reconnects a link a driver found dead', async () => {
+    const { clock, attaches, peripheral, mgr, events } = setup()
+    await mgr.connect('shifter')
+    attaches[0]!.lost('nothing heard for 60 s')
+    expect(mgr.get('shifter')?.state).toBe('reconnecting')
+    expect(mgr.get('shifter')?.lastError).toBe('nothing heard for 60 s')
+    // a second call from the old driver changes nothing
+    attaches[0]!.lost('again')
+    clock.advance(500)
+    await flush()
+    expect(mgr.get('shifter')?.state).toBe('connected')
+    expect(peripheral.connectCount).toBe(2)
+    expect(events).toEqual(['connected', 'disconnected', 'reconnected'])
+  })
+
+  it('lists what has been lost a while, and finds it again with a quiet scan', async () => {
+    const { clock, peripheral, transport, mgr, events } = setup()
+    await mgr.connect('shifter')
+    peripheral.failConnects = 1000 // the platform has forgotten it: the old link never comes back
+    peripheral.drop()
+    const wait = async (ms: number) => {
+      for (let t = 0; t < ms; t += 500) {
+        clock.advance(500)
+        await flush()
+      }
+    }
+    await wait(10_000)
+    expect(mgr.lostFor(20_000)).toEqual([])
+    await wait(10_000)
+    expect(mgr.lostFor(20_000)).toEqual(['shifter'])
+
+    // not seen: nothing changes
+    expect(await mgr.rediscover('shifter', 15_000)).toBe(false)
+    expect(transport.scans).toEqual([15_000])
+    expect(mgr.get('shifter')?.state).toBe('reconnecting')
+
+    // seen: it comes back on the new object at once
+    const again = new FakePeripheral()
+    transport.found = again
+    expect(await mgr.rediscover('shifter')).toBe(true)
+    expect(again.connectCount).toBe(1)
+    expect(mgr.get('shifter')?.state).toBe('connected')
+    expect(mgr.lostFor(0)).toEqual([])
+    expect(events).toEqual(['connected', 'disconnected', 'reconnected'])
+    // and the old retries are over
+    const tries = peripheral.connectCount
+    await wait(30_000)
+    expect(peripheral.connectCount).toBe(tries)
+    // a later drop is heard on the new object
+    again.drop()
+    expect(mgr.get('shifter')?.state).toBe('reconnecting')
+  })
+
+  it('never scans for a device that is connected or was let go', async () => {
+    const { transport, mgr } = setup()
+    expect(await mgr.rediscover('shifter')).toBe(false)
+    await mgr.connect('shifter')
+    expect(await mgr.rediscover('shifter')).toBe(false)
+    mgr.disconnect('shifter')
+    expect(await mgr.rediscover('shifter')).toBe(false)
+    expect(transport.scans).toEqual([])
+  })
+})

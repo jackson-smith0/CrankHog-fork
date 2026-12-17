@@ -22,6 +22,7 @@ export const INVOKE_CHANNELS = [
   'ble.prepare',
   'ble.choose',
   'ble.requestAutoConnect',
+  'ble.requestRediscover',
   'journal.begin',
   'journal.append',
   'journal.close',

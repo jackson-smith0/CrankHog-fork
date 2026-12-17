@@ -790,7 +790,14 @@ export const invoke = {
 
   // ---- Bluetooth chooser bridge (see src/main/ble/chooser.ts) ----
   'ble.prepare': {
-    req: z.object({ requestId: RequestId, role: DeviceRoleSchema, preferredChooserId: z.string().max(200).optional() }),
+    req: z.object({
+      requestId: RequestId,
+      role: DeviceRoleSchema,
+      preferredChooserId: z.string().max(200).optional(),
+      /** A rediscover scan: never shows the chooser, picks only the preferred device, answers ok: false while another chooser is open. */
+      quiet: z.boolean().optional(),
+      timeoutMs: z.number().int().min(1000).max(60_000).optional(),
+    }),
     res: Ok,
   },
   'ble.choose': {
@@ -799,6 +806,7 @@ export const invoke = {
   },
   /** Asks main to run the renderer's auto-connect hook with a user gesture (requestDevice needs one). */
   'ble.requestAutoConnect': { req: Empty, res: Ok },
+  'ble.requestRediscover': { req: Empty, res: Ok },
 
   // ---- crash-safe ride journal (see src/main/ride/journal-store.ts) ----
   'journal.begin': { req: z.object({ rideId: RideId, meta: z.string().max(200_000) }), res: Ok },

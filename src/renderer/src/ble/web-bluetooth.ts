@@ -14,6 +14,7 @@ import {
   type BlePeripheral,
   type BleTransport,
   type GattSession,
+  type RediscoverRequest,
   type Uuid,
 } from '@core/ble/transport'
 import { KNOWN_CHARACTERISTICS, normalizeUuid } from '@core/ble/uuids'
@@ -59,7 +60,25 @@ export class WebBluetoothTransport implements BleTransport {
     private readonly nav: Navigator = navigator,
   ) {}
 
-  async acquire(req: AcquireRequest): Promise<BlePeripheral> {
+  acquire(req: AcquireRequest): Promise<BlePeripheral> {
+    return this.request(req, null)
+  }
+
+  /**
+   * The same request with main's chooser told to stay hidden and give up after
+   * `scanMs` (Electron only: a browser shows its own chooser, so its bridge
+   * answers no). Needs a user gesture, as acquire does: main runs it through
+   * the page's rediscover hook (runtime/rediscover.ts).
+   */
+  async rediscover(req: RediscoverRequest): Promise<BlePeripheral | null> {
+    try {
+      return await this.request(req, { scanMs: req.scanMs })
+    } catch {
+      return null
+    }
+  }
+
+  private async request(req: AcquireRequest, quiet: { scanMs: number } | null): Promise<BlePeripheral> {
     const bt = bluetoothOf(this.nav)
     if (!bt || typeof bt.requestDevice !== 'function') throw new BleError('Web Bluetooth is not available', 'unavailable')
     const requestDevice = bt.requestDevice.bind(bt)
@@ -72,11 +91,17 @@ export class WebBluetoothTransport implements BleTransport {
       if (info.requestId === requestId) chooserId = info.chooserId
     })
 
-    await this.bridge.invoke('ble.prepare', {
+    const prepared = await this.bridge.invoke('ble.prepare', {
       requestId,
       role: req.role,
       preferredChooserId: req.preferredChooserId,
+      ...(quiet ? { quiet: true, timeoutMs: quiet.scanMs } : {}),
     })
+    if (quiet && !prepared.ok) {
+      // main is busy with a chooser the rider opened, or can't scan quietly
+      off()
+      throw new BleError('No quiet scan now', 'unavailable')
+    }
 
     const serviceFilters: BluetoothLEScanFilter[] = req.filterServices.map((s) => ({ services: [s] }))
     const filters: BluetoothLEScanFilter[] = [...serviceFilters, ...(req.namePrefixes ?? []).map((namePrefix) => ({ namePrefix }))]

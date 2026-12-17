@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { dataView, fromHex, toHex, type GattSession } from '../../ble/transport'
 import { CHAR, SERVICE } from '../../ble/uuids'
+import { FakeClock } from '../../time/clock'
 import type { DriverContext, ShifterPress } from '../driver'
-import { ZwiftClickDriver } from './zwift-click'
+import { KEEPALIVE_MS, SILENT_LIMIT_MS, ZwiftClickDriver } from './zwift-click'
 
 function fakeSession() {
   const subs = new Map<string, (dv: DataView) => void>()
@@ -17,9 +18,20 @@ function fakeSession() {
       return async () => void subs.delete(c)
     },
   }
-  const ctx: DriverContext = { sourceId: 'shifter:zwift-click', now: () => 1, emit: () => undefined, emitRr: () => undefined, capture: () => undefined, warn: () => undefined }
+  const clock = new FakeClock()
+  const lost: string[] = []
+  const ctx: DriverContext = {
+    sourceId: 'shifter:zwift-click',
+    now: () => clock.now(),
+    emit: () => undefined,
+    emitRr: () => undefined,
+    capture: () => undefined,
+    warn: () => undefined,
+    every: (ms, fn) => clock.every(ms, fn),
+    lost: (reason) => void lost.push(reason),
+  }
   const send = (c: string, hex: string) => subs.get(c)!(dataView(fromHex(hex)))
-  return { session, ctx, writes, send, subs }
+  return { session, ctx, writes, send, subs, clock, lost }
 }
 
 describe('ZwiftClickDriver', () => {
@@ -84,6 +96,79 @@ describe('ZwiftClickDriver', () => {
     f.session.subscribe = async (s, c, l) => (services.push(s), subscribe(s, c, l))
     await new ZwiftClickDriver(SERVICE.zwiftRideShort).attach(f.session, f.ctx)
     expect(new Set(services)).toEqual(new Set([SERVICE.zwiftRideShort]))
+  })
+
+  describe('keepalive', () => {
+    const RIDE_ON = '52 69 64 65 4f 6e 02 03'
+    const handshakes = (writes: string[]) => writes.filter((w) => w === `rx: ${RIDE_ON}`).length
+    const flush = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    }
+
+    it('says RideOn again whenever the Click has been quiet a while, and not while it talks', async () => {
+      const f = fakeSession()
+      await new ZwiftClickDriver().attach(f.session, f.ctx)
+      expect(handshakes(f.writes)).toBe(1)
+      // a press every few seconds keeps the link busy by itself
+      for (let i = 0; i < 6; i++) {
+        f.clock.advance(5000)
+        f.send(CHAR.zwiftAsync, '23 08 ff ff ff ff 0f')
+      }
+      expect(handshakes(f.writes)).toBe(1)
+      f.clock.advance(KEEPALIVE_MS)
+      expect(handshakes(f.writes)).toBe(2)
+      // once a period, not once a check
+      f.clock.advance(KEEPALIVE_MS - 1)
+      expect(handshakes(f.writes)).toBe(2)
+      f.clock.advance(KEEPALIVE_MS)
+      expect(handshakes(f.writes)).toBe(3)
+    })
+
+    it('never calls a Click lost for silence when it has not answered a repeat', async () => {
+      const f = fakeSession()
+      await new ZwiftClickDriver().attach(f.session, f.ctx)
+      f.send(CHAR.zwiftSyncTx, RIDE_ON) // the first handshake's echo only
+      f.clock.advance(10 * SILENT_LIMIT_MS)
+      expect(f.lost).toEqual([])
+      expect(handshakes(f.writes)).toBeGreaterThan(5)
+    })
+
+    it('calls a link lost once a Click that answers keepalives goes silent', async () => {
+      const f = fakeSession()
+      const d = new ZwiftClickDriver()
+      await d.attach(f.session, f.ctx)
+      f.clock.advance(KEEPALIVE_MS)
+      f.send(CHAR.zwiftSyncTx, RIDE_ON)
+      expect(d.answersKeepalive).toBe(true)
+      f.clock.advance(SILENT_LIMIT_MS - 1000)
+      expect(f.lost).toEqual([])
+      f.clock.advance(5000)
+      expect(f.lost).toHaveLength(1)
+      // and only once
+      f.clock.advance(SILENT_LIMIT_MS)
+      expect(f.lost).toHaveLength(1)
+    })
+
+    it('calls a link lost when a keepalive cannot be written', async () => {
+      const f = fakeSession()
+      await new ZwiftClickDriver().attach(f.session, f.ctx)
+      f.session.write = async () => {
+        throw new Error('gone')
+      }
+      f.clock.advance(KEEPALIVE_MS)
+      await flush()
+      expect(f.lost).toHaveLength(1)
+    })
+
+    it('stops on detach', async () => {
+      const f = fakeSession()
+      const d = new ZwiftClickDriver()
+      await d.attach(f.session, f.ctx)
+      d.detach()
+      f.clock.advance(10 * SILENT_LIMIT_MS)
+      expect(handshakes(f.writes)).toBe(1)
+      expect(f.lost).toEqual([])
+    })
   })
 
   it('lets go of everything on detach', async () => {
