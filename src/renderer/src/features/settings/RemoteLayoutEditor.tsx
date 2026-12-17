@@ -99,7 +99,7 @@ const SKETCH_SHORT: Partial<Record<RemoteControl, string[]>> = { intensity: ['âˆ
 function PhoneSketch({ layout }: { layout: RemoteLayout }) {
   const [hero, ...rest] = layout.tiles
   return (
-    <div className="mx-auto w-48 shrink-0 rounded-[2rem] border-4 border-line-strong bg-bg p-2.5" aria-label="How the phone will look" data-testid="remote-sketch">
+    <div className="mx-auto w-48 shrink-0 self-start rounded-[2rem] border-4 border-line-strong bg-bg p-2.5" aria-label="How the phone will look" data-testid="remote-sketch">
       <div className="space-y-1.5">
         {hero && (
           <div className="rounded-lg border border-line bg-panel px-2 py-2">
