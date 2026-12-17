@@ -8,6 +8,7 @@
 //    cross-site WebSocket hijacking from other pages on the network)
 //  * view-only unless control is explicitly allowed
 //  * commands validated against a zod whitelist and rate-limited per client
+//    (loose enough for a quick run of shifts, as a Click allows)
 import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -36,7 +37,7 @@ interface Conn {
   recent: number[]
 }
 
-const MAX_COMMANDS_PER_S = 5
+const MAX_COMMANDS_PER_S = 8
 const BROADCAST_INTERVAL_MS = 500
 
 export function lanAddress(): string | null {

@@ -2,11 +2,17 @@
 // assets), served with a nonce-based CSP. Big glanceable numbers + buttons, in
 // the CrankHog night palette (docs/BRAND.md). The CSP loads no fonts, so it
 // uses the phone's own; the wordmark is outlined paths and needs none.
+import { GEAR_COUNT } from '@core/control/gears'
 import { BRAND_COLORS, wordmarkSvg } from '@shared/brand'
 
 export function phonePage(opts: { nonce: string; wsPath: string; allowControl: boolean }): string {
   const controls = opts.allowControl
-    ? `<div class="controls">
+    ? `<div class="shifter" aria-label="Shifter">
+      <button data-cmd='{"type":"shift","direction":"down"}' class="shift" aria-label="Shift easier">−</button>
+      <div class="gear"><div class="label">Gear</div><div class="value" id="gear">—</div><div class="sub" id="gearsub">Shift like a Click</div></div>
+      <button data-cmd='{"type":"shift","direction":"up"}' class="shift" aria-label="Shift harder">+</button>
+    </div>
+    <div class="controls">
       <button data-cmd='{"type":"togglePause"}' class="wide primary" id="pause">Pause</button>
       <button data-cmd='{"type":"intensity","deltaPct":-1}'>−1 %</button>
       <button data-cmd='{"type":"intensity","deltaPct":1}'>+1 %</button>
@@ -44,6 +50,10 @@ export function phonePage(opts: { nonce: string; wsPath: string; allowControl: b
   button { font:inherit; font-weight:700; color:var(--ink); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:18px 8px; }
   button:active { transform: scale(.97); }
   .wide { grid-column: span 3; } .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .shifter { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px; margin-top:12px; align-items:stretch; }
+  .shift { font-size:56px; line-height:1; padding:28px 8px; touch-action: manipulation; user-select:none; -webkit-user-select:none; }
+  .gear { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 8px; text-align:center; display:flex; flex-direction:column; justify-content:center; align-items:center; }
+  .gear .sub { font-size:12px; }
   .muted { color:var(--dim); } .center { text-align:center; }
   .coach { margin-top:12px; font-size:15px; font-style:italic; color:var(--dim); min-height:1.4em; }
 </style>
@@ -81,6 +91,11 @@ ${controls}
       $('elapsed').textContent = r ? fmt(r.movingS) : '—';
       $('tss').textContent = r && r.tss != null ? 'TSS ' + Math.round(r.tss) + ' · ' + Math.round(r.kj) + ' kJ' : '';
       $('coach').textContent = r && r.coachLine ? '“' + r.coachLine + '”' : '';
+      if ($('gear')) {
+        const g = f.trainer.gear, erg = f.trainer.mode === 'erg';
+        $('gear').textContent = g != null ? g : erg ? 'ERG' : '—';
+        $('gearsub').textContent = g != null ? 'of ${GEAR_COUNT}' : erg ? '+ and − change the target' : 'Shift like a Click';
+      }
       const p = $('pause'); if (p && r) p.textContent = r.state === 'waiting' ? 'Start now' : r.state === 'paused' ? 'Resume' : 'Pause';
     };
   }
