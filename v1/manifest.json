@@ -1,0 +1,78 @@
+{
+  "mission": "hoarfrost",
+  "version": 1,
+  "files": [
+    {
+      "path": "alarm.mp4",
+      "sha256": "af7a0d54255d9a346ad740eb3f3b1e2be6d6744108aecaeffdb80d66207c32a4",
+      "size": 3948977,
+      "durationS": 6.042
+    },
+    {
+      "path": "climb-loop.mp4",
+      "sha256": "da059daf66fd649b5e1a5ca7e225862408a721168b45c7888530bd66e628b2b0",
+      "size": 4607745,
+      "durationS": 8.042
+    },
+    {
+      "path": "close-call.mp4",
+      "sha256": "4aa3b5e69e7e01b4f8d186e2ea1f61ad026eff6fe7524ec37b8f7ee738296963",
+      "size": 3032197,
+      "durationS": 6.0
+    },
+    {
+      "path": "creep-loop.mp4",
+      "sha256": "85e5630dbb8559c8ea9377817d8af405a9c918b0c15a503ab069dfb18657043a",
+      "size": 4899752,
+      "durationS": 8.1
+    },
+    {
+      "path": "gust.mp4",
+      "sha256": "33fd90ed4daded3e04667cc8cb87e438c155f6b2963581fd9f13dc35bf0802ec",
+      "size": 2543979,
+      "durationS": 5.042
+    },
+    {
+      "path": "jump.mp4",
+      "sha256": "a807b8d3019515fdfd7338a68c121f039fea8e83234bff77c1e0fad05ac41ab3",
+      "size": 4776011,
+      "durationS": 8.042
+    },
+    {
+      "path": "medal.mp4",
+      "sha256": "b01025da1bd3016e856ea8fd542ff3e12339bd87b861d9d7bcd9b7370f195e18",
+      "size": 5282095,
+      "durationS": 8.042
+    },
+    {
+      "path": "mount-up.mp4",
+      "sha256": "4f28ed8e7e7b0a963c615ec1a3db2d8e5001ebfa54276fa46c589f00d5f235ae",
+      "size": 5091367,
+      "durationS": 8.042
+    },
+    {
+      "path": "sled-loop.mp4",
+      "sha256": "4bdcaa58d6664453c7e1a7ee89d253ed517c5abf66b9de16d085c228adaf0300",
+      "size": 4456301,
+      "durationS": 6.042
+    },
+    {
+      "path": "slip.mp4",
+      "sha256": "af2dc67e394a359497169e30eaefbc906f00a325e64645f726aa9f5ab6cc0ae7",
+      "size": 3318443,
+      "durationS": 5.042
+    },
+    {
+      "path": "sprint.mp4",
+      "sha256": "4a89eaa7060bb140d30aae8c986cf84ed509f40cfc6dbeb1ac56e5e5913b3967",
+      "size": 5342091,
+      "durationS": 7.917
+    },
+    {
+      "path": "top-out.mp4",
+      "sha256": "4b729c8a55918aa5f4b783a37a2ea66d7953c82e8f02b256dbc608fef6aadfcf",
+      "size": 4759908,
+      "durationS": 8.042
+    }
+  ]
+}
