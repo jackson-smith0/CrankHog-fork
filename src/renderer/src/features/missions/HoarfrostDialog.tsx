@@ -34,7 +34,7 @@ export function HoarfrostDialog() {
       open={asked}
       onOpenChange={(open) => !open && !busy && closeHoarfrost()}
       title="Operation Hoarfrost"
-      description="A hidden mission, about three and a half minutes."
+      description="A hidden mission, about three minutes."
       footer={
         <>
           <Button variant="ghost" onClick={closeHoarfrost} disabled={busy}>

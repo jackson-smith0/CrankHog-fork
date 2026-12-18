@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { ShieldAlert } from 'lucide-react'
+import { PRIORITY } from '@core/persona'
 import { CLIMB_FTP, GUST_FTP, MISSION_S, overlayAt, REWARD_ITEMS, REWARD_TITLE, STEALTH_QUIET_FTP, type DirectorView } from '@core/missions/hoarfrost'
+import { useCoachTalk } from '../../coach/talk'
 import { clipUrl, hoarfrostClipEnded, useHoarfrost } from '../../missions/hoarfrost'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
@@ -26,9 +29,10 @@ export function HoarfrostScreen() {
   if (!view) return null
   // over the toasts too: one over End mission would hide the way out
   return (
-    <div className="fixed inset-0 z-[60] overflow-hidden bg-black text-board" data-testid="hoarfrost-screen">
+    <div className="fixed inset-0 z-[60] overflow-hidden bg-night text-board" data-testid="hoarfrost-screen">
       <Player view={view} />
       <Words view={view} t={t} />
+      <SafetyLine />
       <RideStrip t={t} finished={view.finished} saving={saving} />
     </div>
   )
@@ -105,7 +109,7 @@ function Words({ view, t }: { view: DirectorView; t: number }) {
   const subtitle = radio && now - radio.at < SUBTITLE_MS ? radio.text : null
   return (
     <div className="pointer-events-none absolute inset-0">
-      <div className="absolute inset-0 bg-black" style={{ opacity: Math.max(o.black, o.dim) }} />
+      <div className="absolute inset-0 bg-night" style={{ opacity: Math.max(o.black, o.dim) }} />
       {o.objective && (
         <div className="absolute left-6 top-6 max-w-sm border-l-2 border-accent pl-3 text-sm font-semibold uppercase tracking-wider drop-shadow" data-testid="hoarfrost-objective">
           {o.objective}
@@ -207,6 +211,24 @@ function Stat({ label, value, unit }: { label: string; value: string | number; u
       <div className="tabular font-display text-3xl font-semibold">
         {value}
         {unit && <span className="ml-1 text-sm text-board/70">{unit}</span>}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The coach's safety prompts (distress, a heart rate that looks wrong), which the ride screen shows in its cue banner:
+ * the footage covers that banner, so they go over the footage instead, above everything else on it.
+ */
+function SafetyLine() {
+  const coach = useRide((s) => s.snapshot?.coachLine ?? null)
+  const talk = useCoachTalk((s) => s.line)
+  if (coach === null || talk?.text !== coach || talk.priority < PRIORITY.safety) return null
+  return (
+    <div className="absolute inset-x-0 top-6 z-10 flex justify-center px-6" data-testid="hoarfrost-safety">
+      <div className="flex max-w-2xl items-center gap-3 rounded-2xl border border-bad/60 bg-panel px-5 py-3 text-base font-medium text-ink" role="alert">
+        <ShieldAlert className="size-5 shrink-0 text-bad" />
+        <span>{coach}</span>
       </div>
     </div>
   )

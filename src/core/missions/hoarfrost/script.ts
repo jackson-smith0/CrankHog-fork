@@ -145,7 +145,7 @@ export const CARDS: readonly Card[] = [
   { atS: STEALTH_AT_S - 2, untilS: STEALTH_AT_S, lines: ['Summit reached.'], style: 'banner' },
   { atS: STEALTH_AT_S, untilS: STEALTH_AT_S + 4, lines: ['2210 hrs · Boar fuel depot'], style: 'place' },
   { atS: ESCAPE_AT_S, untilS: ESCAPE_AT_S + 3, lines: ['Objective: lose them.'], style: 'place' },
-  { atS: JUMP_AT_S, untilS: JUMP_AT_S + 3, lines: ['Hit the ramp!'], style: 'banner' },
+  { atS: JUMP_AT_S, untilS: JUMP_AT_S + 3, lines: ['Hit the ramp.'], style: 'banner' },
   { atS: LANDED_AT_S, untilS: MEDAL_AT_S, lines: ['Mission complete.'], style: 'banner' },
   { atS: MEDAL_AT_S, untilS: REWARD_AT_S, lines: ['The Hog Medal of Honor', 'awarded to Sir Loin'], style: 'place' },
 ]

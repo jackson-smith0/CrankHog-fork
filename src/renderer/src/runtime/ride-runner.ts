@@ -56,6 +56,9 @@ export interface MissionRide {
   complete: () => boolean
 }
 
+/** What a mission ride won't take: anything that moves the workout's clock. */
+const MISSION_LOCKED: ReadonlySet<RideCommand['type']> = new Set(['skip', 'back', 'extend'])
+
 const newRideId = () => `r${Date.now().toString(36)}${crypto.randomUUID().slice(0, 8)}`
 
 export interface RideRunnerDeps {
@@ -227,6 +230,9 @@ export class RideRunner {
     }
     // the phone remote's Shift: the same path as a Zwift Click's press, ride or not (it does nothing with no ride)
     if (cmd.type === 'shift') return shift(this.deps, cmd.direction)
+    // a mission runs on the workout's clock: skipping ahead would reach the ridge (and its kit) without the riding, and
+    // going back or stretching a step would leave the footage out of step with it
+    if (this.mission && MISSION_LOCKED.has(cmd.type)) return
     if (cmd.type === 'rescue') rideStore.setState({ rescue: null })
     this.session?.command(cmd)
     if (this.session) rideStore.setState({ snapshot: this.session.snapshot(), plan: this.session.liveTick })
