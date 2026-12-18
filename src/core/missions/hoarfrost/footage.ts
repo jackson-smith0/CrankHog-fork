@@ -7,7 +7,9 @@
 // trusting it: change FOOTAGE_BASE_URL alone.
 
 /** Where the clips are fetched from: a folder holding every file below by name. Change this one line to host them elsewhere. */
-export const FOOTAGE_BASE_URL = 'https://raw.githubusercontent.com/jackson-smith0/CrankHog-fork/hoarfrost-footage/v1/'
+// A branch of CrankHog's own repo, not a release: a release download redirects
+// without CORS headers, so the web and iPhone apps couldn't fetch it.
+export const FOOTAGE_BASE_URL = 'https://raw.githubusercontent.com/raytfitzgerald/CrankHog/hoarfrost-footage/v1/'
 
 /** The footage set's version: a new set goes in a new folder, so a device never mixes two. */
 export const FOOTAGE_VERSION = 1

@@ -1,8 +1,8 @@
 // Operation Hoarfrost's footage in the web and iPhone apps: fetched once into
 // a cache of its own (the service worker leaves crankhog-footage-* alone),
 // each file checked against its SHA-256 before it's kept and again as it's
-// read. The host has to let a browser fetch it (CORS); raw.githubusercontent.com
-// does. Without Cache Storage it's kept in memory until the page goes.
+// read. The host has to let a browser fetch it (CORS): raw.githubusercontent.com
+// does, a release download does not. Without Cache Storage it's kept in memory until the page goes.
 import { FOOTAGE_BASE_URL, FOOTAGE_BYTES, FOOTAGE_FILES, FOOTAGE_VERSION, footageUrl, type ClipId, type FootageFile } from '@core/missions/hoarfrost'
 import type { MissionFootageStatus } from '@shared/ipc/contract'
 
