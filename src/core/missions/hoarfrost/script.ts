@@ -1,12 +1,12 @@
 // Operation Hoarfrost as a ride: the running order (Jackson's, December 2026,
-// about 3:35), the workout it rides, and every line of text put over the
+// about 2:51), the workout it rides, and every line of text put over the
 // footage. Times are seconds on the workout's own clock (its timeline
 // position), so a pause holds the mission too.
 //
 // 0:00 climb the ice wall (loops, two gusts, top out, summit hold)
-// 1:00 stealth through the boar fuel depot (creep loops, then mount up, or the alarm if spotted)
-// 1:40 escape on the sled (three sprints, the jump, the sunrise ridge)
-// 3:16 the medal ceremony, 3:24 the reward
+// 0:52 stealth through the boar fuel depot (creep loops, then mount up, or the alarm if spotted)
+// 1:32 escape on the sled (three sprints, the jump, the sunrise ridge)
+// 2:32 the medal ceremony, 2:40 the reward
 
 import type { Segment, Workout } from '../../workout/model'
 import type { ClipId } from './footage'
@@ -21,12 +21,18 @@ export interface Scene {
   lap: string | null
 }
 
+/** Where each scene starts on the clock, s. The climb ends as the top out does (two gusts, then the top out lands on the summit). */
+export const STEALTH_AT_S = 52
+export const ESCAPE_AT_S = 92
+export const MEDAL_AT_S = 152
+export const REWARD_AT_S = 160
+
 export const SCENES: readonly Scene[] = [
-  { id: 'climb', startS: 0, endS: 60, lap: 'Climb' },
-  { id: 'stealth', startS: 60, endS: 100, lap: 'Stealth' },
-  { id: 'escape', startS: 100, endS: 196, lap: 'Escape' },
-  { id: 'medal', startS: 196, endS: 204, lap: 'Ceremony' },
-  { id: 'reward', startS: 204, endS: 215, lap: null },
+  { id: 'climb', startS: 0, endS: STEALTH_AT_S, lap: 'Climb' },
+  { id: 'stealth', startS: STEALTH_AT_S, endS: ESCAPE_AT_S, lap: 'Stealth' },
+  { id: 'escape', startS: ESCAPE_AT_S, endS: MEDAL_AT_S, lap: 'Escape' },
+  { id: 'medal', startS: MEDAL_AT_S, endS: REWARD_AT_S, lap: 'Ceremony' },
+  { id: 'reward', startS: REWARD_AT_S, endS: REWARD_AT_S + 11, lap: null },
 ]
 
 export const MISSION_S = SCENES.at(-1)!.endS
@@ -44,16 +50,16 @@ export const GUSTS: readonly { atS: number; durationS: number }[] = [
   { atS: 37, durationS: 5 },
 ]
 
-/** The escape's sprints, all out. */
+/** The escape's sprints, all out: one sprint clip each, a sled loop either side. */
 export const SPRINTS: readonly { atS: number; durationS: number }[] = [
-  { atS: 112, durationS: 16 },
-  { atS: 140, durationS: 16 },
-  { atS: 168, durationS: 16 },
+  { atS: 98, durationS: 8 },
+  { atS: 112, durationS: 8 },
+  { atS: 126, durationS: 8 },
 ]
 
 /** The crevasse jump's take-off, and the moment it lands on the ridge. */
-export const JUMP_AT_S = 184
-export const LANDED_AT_S = 192
+export const JUMP_AT_S = 140
+export const LANDED_AT_S = 148
 
 /** Shares of FTP. The climb holds 80 to 95 % (under 80 % the axe slips), the stealth stays under 60 % or the boars hear. */
 export const CLIMB_FTP = { value: 0.87, low: 0.8, high: 0.95 } as const
@@ -76,14 +82,15 @@ export function hoarfrostWorkout(): Workout {
     gust(5),
     climb(16),
     gust(5),
-    climb(18),
+    climb(10),
     { kind: 'freeride', durationS: 40, label: 'Stealth', flatRoad: true },
-    sled(12),
-    sprint(16),
-    sled(12),
-    sprint(16),
-    sled(12),
-    sprint(16),
+    sled(6),
+    sprint(8),
+    sled(6),
+    sprint(8),
+    sled(6),
+    sprint(8),
+    sled(6),
     { kind: 'steady', durationS: 12, label: 'Jump', power: { unit: 'ftp', value: SLED_FTP } },
     { kind: 'steady', durationS: 19, label: 'Ceremony', power: { unit: 'ftp', value: EASY_FTP } },
   ]
@@ -129,34 +136,31 @@ export interface Countdown {
   label: string
 }
 
-/** Where the rider's name goes on the medal card. */
-export const RIDER_NAME = '{rider}'
-
 export const CARDS: readonly Card[] = [
   { atS: 0, untilS: 6, lines: ['OPERATION HOARFROST', '0547 hrs · Tusk Ridge, north face'], style: 'title' },
-  { atS: 58, untilS: 60, lines: ['Summit reached.'], style: 'banner' },
-  { atS: 60, untilS: 64, lines: ['2210 hrs · Boar fuel depot'], style: 'place' },
-  { atS: 100, untilS: 103, lines: ['Objective: lose them.'], style: 'place' },
+  { atS: STEALTH_AT_S - 2, untilS: STEALTH_AT_S, lines: ['Summit reached.'], style: 'banner' },
+  { atS: STEALTH_AT_S, untilS: STEALTH_AT_S + 4, lines: ['2210 hrs · Boar fuel depot'], style: 'place' },
+  { atS: ESCAPE_AT_S, untilS: ESCAPE_AT_S + 3, lines: ['Objective: lose them.'], style: 'place' },
   { atS: JUMP_AT_S, untilS: JUMP_AT_S + 3, lines: ['Hit the ramp!'], style: 'banner' },
-  { atS: LANDED_AT_S, untilS: 196, lines: ['Mission complete.'], style: 'banner' },
-  { atS: 196, untilS: 204, lines: ['The Hog Medal of Honor', `awarded to ${RIDER_NAME}`], style: 'place' },
+  { atS: LANDED_AT_S, untilS: MEDAL_AT_S, lines: ['Mission complete.'], style: 'banner' },
+  { atS: MEDAL_AT_S, untilS: REWARD_AT_S, lines: ['The Hog Medal of Honor', 'awarded to Sir Loin'], style: 'place' },
 ]
 
 export const OBJECTIVES: readonly Objective[] = [
-  { fromS: 0, untilS: 58, text: 'Objective: reach the summit.' },
-  { fromS: 60, untilS: 100, text: 'Objective: reach the sleds. Stay quiet.' },
-  { fromS: 100, untilS: LANDED_AT_S, text: 'Objective: lose them.' },
+  { fromS: 0, untilS: STEALTH_AT_S - 2, text: 'Objective: reach the summit.' },
+  { fromS: STEALTH_AT_S, untilS: ESCAPE_AT_S, text: 'Objective: reach the sleds. Stay quiet.' },
+  { fromS: ESCAPE_AT_S, untilS: LANDED_AT_S, text: 'Objective: lose them.' },
 ]
 
 export const RADIO: readonly RadioLine[] = [
   { atS: 3, text: 'Snowcap to Trotter. Steady. The ridge doesn’t care how you feel.' },
   { atS: 26, text: 'Good rhythm. Bristle’s already on the shelf above you.' },
-  { atS: 46, text: 'Last pitch. Drive the axes in and haul.' },
-  { atS: 64, text: 'Depot’s crawling with sentries. Stay low, keep it under sixty percent.' },
-  { atS: 86, text: 'Sleds at your two o’clock. Go.' },
-  { atS: 104, text: 'They’re mobile. Open it up when I call it.' },
-  { atS: 158, text: 'Ridge is close. One more push.' },
-  { atS: 194, text: 'Snowcap to Trotter. That was a hog’s work. Come home.' },
+  { atS: 42, text: 'Last pitch. Drive the axes in and haul.' },
+  { atS: STEALTH_AT_S + 4, text: 'Depot’s crawling with sentries. Stay low, keep it under sixty percent.' },
+  { atS: STEALTH_AT_S + 26, text: 'Sleds at your two o’clock. Go.' },
+  { atS: ESCAPE_AT_S + 2, text: 'They’re mobile. Open it up when I call it.' },
+  { atS: 121, text: 'Ridge is close. One more push.' },
+  { atS: LANDED_AT_S, text: 'Snowcap to Trotter. That was a hog’s work. Come home.' },
 ]
 
 /** Said when the axe slips, the boars hear something, or the rider is spotted (the director says which). */
@@ -176,8 +180,8 @@ export const COUNTDOWN_S = 3
 export const FADE = { outS: 1.5, blackS: 1, inS: 1.5 } as const
 
 /** The boundaries that fade, s (the reward fades only to its card, over the medal's last frame). */
-export const FADES: readonly number[] = [60, 100, 196]
-export const REWARD_FADE_AT_S = 204
+export const FADES: readonly number[] = [STEALTH_AT_S, ESCAPE_AT_S, MEDAL_AT_S]
+export const REWARD_FADE_AT_S = REWARD_AT_S
 
 /** The reward card's words. */
 export const REWARD_TITLE = 'Unlocked: Hoarfrost kit'
@@ -187,7 +191,7 @@ export const REWARD_ITEMS: readonly string[] = ['Hoarfrost helmet', 'Snow camo j
 export interface Beat {
   clip: ClipId
   atS: number
-  /** Keep playing the clip until this time (the sprints, two clips each); omitted for a clip played once. */
+  /** Keep playing the clip until this time (a sprint, while more than half a clip of it is left); omitted for a clip played once. */
   untilS?: number
   /** The scene's way out: after it, the last frame holds until the scene ends. */
   last?: boolean

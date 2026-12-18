@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { MISSION_S, overlayAt, REWARD_ITEMS, REWARD_TITLE, STEALTH_QUIET_FTP, type DirectorView } from '@core/missions/hoarfrost'
-import { useRider } from '../../db/rider'
 import { clipUrl, hoarfrostClipEnded, useHoarfrost } from '../../missions/hoarfrost'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
@@ -95,7 +94,6 @@ function Player({ view }: { view: DirectorView }) {
 }
 
 function Words({ view, t }: { view: DirectorView; t: number }) {
-  const { name } = useRider()
   const radio = useHoarfrost((s) => s.radio)
   const simulated = useLive((f) => f.simulated)
   const [now, setNow] = useState(() => performance.now())
@@ -103,7 +101,7 @@ function Words({ view, t }: { view: DirectorView; t: number }) {
     const id = setInterval(() => setNow(performance.now()), 500)
     return () => clearInterval(id)
   }, [])
-  const o = overlayAt(t, view, name)
+  const o = overlayAt(t, view)
   const subtitle = radio && now - radio.at < SUBTITLE_MS ? radio.text : null
   return (
     <div className="pointer-events-none absolute inset-0">

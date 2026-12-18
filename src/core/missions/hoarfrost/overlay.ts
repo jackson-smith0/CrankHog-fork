@@ -3,7 +3,7 @@
 // spotted, and the noise meter. Pure, from the clock and the director's view.
 
 import { ALERT_S, type DirectorView } from './director'
-import { CARDS, COUNTDOWN_S, COUNTDOWNS, FADE, FADES, OBJECTIVES, REWARD_FADE_AT_S, RIDER_NAME, type Card } from './script'
+import { CARDS, COUNTDOWN_S, COUNTDOWNS, FADE, FADES, OBJECTIVES, REWARD_FADE_AT_S, type Card } from './script'
 
 export interface OverlayNow {
   /** How black the screen is, 0 to 1. */
@@ -35,13 +35,7 @@ export function blackAt(t: number): number {
   return Math.min(1, Math.max(0, black))
 }
 
-/** The words with the rider's name in place, and never "Rider" twice: a rider with no name is "Trotter", their call sign. */
-export function withName(line: string, riderName: string | null | undefined): string {
-  const name = riderName?.trim() || 'Trotter'
-  return line.split(RIDER_NAME).join(name)
-}
-
-export function overlayAt(t: number, view: Pick<DirectorView, 'noise' | 'spotted' | 'closeCallAtS' | 'spottedAtS' | 'scene'>, riderName?: string | null): OverlayNow {
+export function overlayAt(t: number, view: Pick<DirectorView, 'noise' | 'spotted' | 'closeCallAtS' | 'spottedAtS' | 'scene'>): OverlayNow {
   const i = CARDS.findIndex((c) => t >= c.atS && t < c.untilS)
   const c = i >= 0 ? CARDS[i]! : null
   const countdown = COUNTDOWNS.find((d) => t >= d.atS - COUNTDOWN_S && t < d.atS)
@@ -55,7 +49,7 @@ export function overlayAt(t: number, view: Pick<DirectorView, 'noise' | 'spotted
   return {
     black: blackAt(t),
     dim: reward ? Math.min(0.7, ((t - REWARD_FADE_AT_S) / FADE.outS) * 0.7) : 0,
-    card: c ? { key: i, lines: c.lines.map((l) => withName(l, riderName)), style: c.style } : null,
+    card: c ? { key: i, lines: c.lines, style: c.style } : null,
     objective: OBJECTIVES.find((o) => t >= o.fromS && t < o.untilS)?.text ?? null,
     countdown: countdown ? { label: countdown.label, n: Math.ceil(countdown.atS - t) } : null,
     alert,

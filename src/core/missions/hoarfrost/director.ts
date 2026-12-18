@@ -49,7 +49,7 @@ const STEALTH_GRACE_S = 2.5
 export const SLIP_BELOW_FTP = 0.8
 export const GUST_SLIP_BELOW_FTP = 0.95
 
-/** A sprint is paced against this share of FTP: a hard 16 s for most riders, so the sled flies at full power. */
+/** A sprint is paced against this share of FTP: a hard 8 s for most riders, so the sled flies at full power. */
 export const SPRINT_REF_FTP = 1.5
 
 /** How quickly the playback rate follows the power, s. */

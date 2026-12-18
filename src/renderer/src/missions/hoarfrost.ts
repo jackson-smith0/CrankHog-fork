@@ -199,9 +199,11 @@ class HoarfrostHost {
         hoarfrostStore.setState({ radio: { text: e.text, at: performance.now() } })
         // in the rider's own coach's voice, ahead of the coach's banter (nothing said with the coach off or muted)
         getRuntime().coach.speak(e.text, PRIORITY.cue)
-      } else if (SCENES.find((s) => s.id === e.scene)?.lap && e.scene !== 'climb') {
+      } else {
+        // a line belongs to its scene: the next one opens with no subtitle left over
+        hoarfrostStore.setState({ radio: null })
         // each scene its own lap in the saved ride (the first starts with the ride)
-        getRuntime().rides.command({ type: 'lap' })
+        if (SCENES.find((s) => s.id === e.scene)?.lap && e.scene !== 'climb') getRuntime().rides.command({ type: 'lap' })
       }
     }
   }
