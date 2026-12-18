@@ -70,6 +70,9 @@ describe('the workout', () => {
     for (const g of GUSTS) expect(stepAt(g.atS + 1).label).toBe('Gust')
     for (const s of SPRINTS) expect(stepAt(s.atS + 1).kind).toBe('maxeffort')
     expect(stepAt(STEALTH_AT_S + 10).kind).toBe('freeride')
+    // the wall is ridden on a slope, not in ERG: the rider's legs set the pace
+    expect(stepAt(5)).toMatchObject({ kind: 'freeride', flatRoad: false, gradePct: 6 })
+    expect(stepAt(GUSTS[0]!.atS + 1)).toMatchObject({ kind: 'freeride', gradePct: 9 })
   })
 })
 

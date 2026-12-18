@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MISSION_S, overlayAt, REWARD_ITEMS, REWARD_TITLE, STEALTH_QUIET_FTP, type DirectorView } from '@core/missions/hoarfrost'
+import { CLIMB_FTP, GUST_FTP, MISSION_S, overlayAt, REWARD_ITEMS, REWARD_TITLE, STEALTH_QUIET_FTP, type DirectorView } from '@core/missions/hoarfrost'
 import { clipUrl, hoarfrostClipEnded, useHoarfrost } from '../../missions/hoarfrost'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
@@ -176,8 +176,9 @@ function RideStrip({ t, finished, saving }: { t: number; finished: boolean; savi
   const target = useRide((s) => s.snapshot?.targetW ?? null)
   const step = useRide((s) => s.snapshot?.segmentLabel ?? null)
   const ftpW = useHoarfrost((s) => s.ftpW)
-  // the depot has no target, only a line to stay under
+  // the depot has no target, only a line to stay under; the wall is ridden on a slope, so its target is the power to hold
   const quiet = step === 'Stealth' && ftpW > 0 ? Math.round(STEALTH_QUIET_FTP * ftpW) : null
+  const hold = ftpW > 0 && step === 'Climb' ? Math.round(CLIMB_FTP.value * ftpW) : ftpW > 0 && step === 'Gust' ? Math.round(GUST_FTP * ftpW) : null
   const finish = () => void getRuntime().rides.finish()
   return (
     <div className="absolute inset-x-0 bottom-0 flex items-center gap-6 bg-gradient-to-t from-night/90 to-transparent px-6 pb-5 pt-10">
@@ -185,7 +186,7 @@ function RideStrip({ t, finished, saving }: { t: number; finished: boolean; savi
       {quiet !== null ? (
         <Stat label="Stay under" value={quiet} unit="W" />
       ) : (
-        <Stat label={step ?? 'Target'} value={target === null ? 'All out' : Math.round(target)} unit={target === null ? '' : 'W'} />
+        <Stat label={hold !== null ? `${step} · hold` : (step ?? 'Target')} value={hold ?? (target === null ? 'All out' : Math.round(target))} unit={hold !== null || target !== null ? 'W' : ''} />
       )}
       <Stat label="Cadence" value={cadence === null ? '–' : Math.round(cadence)} unit="rpm" />
       <Stat label="Heart rate" value={hr === null ? '–' : Math.round(hr)} unit="bpm" />

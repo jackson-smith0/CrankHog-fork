@@ -44,7 +44,7 @@ export function sceneAt(t: number): Scene {
   return SCENES.find((s) => t < s.endS) ?? SCENES.at(-1)!
 }
 
-/** The gusts on the climb: the workout's 115 % steps, and when their clip should start. */
+/** The gusts on the climb: the steeper pitches (ridden at 115 % of FTP), and when their clip should start. */
 export const GUSTS: readonly { atS: number; durationS: number }[] = [
   { atS: 16, durationS: 5 },
   { atS: 37, durationS: 5 },
@@ -71,10 +71,14 @@ export const EASY_FTP = 0.45
 /** The workout id: a built-in that never shows in the library, so a mission ride is known by it. */
 export const HOARFROST_WORKOUT_ID = 'mission-hoarfrost'
 
-/** What the mission rides: ERG on the climb and the sled, the rider's own effort in the stealth and the sprints. */
+/** The ice wall's grade, and the steeper pitch a gust leaves the rider on, % (Slope: the rider's own legs set the pace). */
+export const WALL_GRADE_PCT = 6
+export const GUST_GRADE_PCT = 9
+
+/** What the mission rides: Slope on the climb (the rider's own effort sets the footage's pace and the slips), ERG on the sled, the rider's own effort in the stealth and the sprints. */
 export function hoarfrostWorkout(): Workout {
-  const climb = (durationS: number): Segment => ({ kind: 'steady', durationS, label: 'Climb', power: { unit: 'ftp', ...CLIMB_FTP } })
-  const gust = (durationS: number): Segment => ({ kind: 'steady', durationS, label: 'Gust', power: { unit: 'ftp', value: GUST_FTP } })
+  const climb = (durationS: number): Segment => ({ kind: 'freeride', durationS, label: 'Climb', flatRoad: false, gradePct: WALL_GRADE_PCT })
+  const gust = (durationS: number): Segment => ({ kind: 'freeride', durationS, label: 'Gust', flatRoad: false, gradePct: GUST_GRADE_PCT })
   const sled = (durationS: number): Segment => ({ kind: 'steady', durationS, label: 'Sled', power: { unit: 'ftp', value: SLED_FTP } })
   const sprint = (durationS: number): Segment => ({ kind: 'maxeffort', durationS, label: 'Sprint' })
   const segments: Segment[] = [
